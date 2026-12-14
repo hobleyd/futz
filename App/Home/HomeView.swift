@@ -29,7 +29,8 @@ private struct GameEntry: Identifiable {
     let tint: Color
 }
 
-/// The list of games. Each new game adds an entry and its routes.
+/// The list of games, in the devil's workshop (idle hands, and all that).
+/// Each new game adds an entry and its routes.
 struct HomeView: View {
     @Bindable var navigator: Navigator
     let sudoku: SudokuStore
@@ -62,20 +63,26 @@ struct HomeView: View {
         NavigationStack(path: $navigator.path) {
             ScrollView {
                 VStack(spacing: 14) {
+                    WorkshopHeader()
+                        .padding(.bottom, 10)
                     ForEach(games) { game in
                         NavigationLink(value: game.id) {
-                            GameCard(entry: game, badge: inProgress(game.id) ? "In progress" : nil)
+                            GameCard(entry: game, badge: inProgress(game.id) ? "Unfinished business" : nil)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(WorkshopPress())
                     }
-                    Text("More games to come.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 8)
+                    Label("More mischief to come.", systemImage: "flame")
+                        .font(Workshop.didot(15, italic: true))
+                        .foregroundStyle(Workshop.smoke)
+                        .padding(.top, 10)
                 }
                 .padding()
             }
+            .scrollContentBackground(.hidden)
+            .background { WorkshopBackground() }
+            .environment(\.colorScheme, .dark)
             .navigationTitle("Futz")
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .sudoku:
@@ -172,6 +179,36 @@ extension HomeView {
 }
 #endif
 
+/// "Futz", the proverb, and an hourglass turning over: time, well wasted.
+private struct WorkshopHeader: View {
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: "hourglass")
+                .font(.system(size: 26, weight: .light))
+                .foregroundStyle(Workshop.brass)
+                .symbolEffect(.rotate, options: .repeat(.periodic(delay: 4)))
+                .accessibilityHidden(true)
+            Text("Futz")
+                .font(Workshop.didot(64, bold: true))
+                .foregroundStyle(LinearGradient(colors: [Workshop.ash, Workshop.flame], startPoint: .top, endPoint: .bottom))
+                .shadow(color: Workshop.ember.opacity(0.45), radius: 14)
+                .accessibilityAddTraits(.isHeader)
+            Text("Idle hands are the devil's workshop.")
+                .font(Workshop.didot(17, italic: true))
+                .foregroundStyle(Workshop.ash.opacity(0.85))
+            Text("So keep them busy.")
+                .font(.caption.smallCaps())
+                .tracking(1.5)
+                .foregroundStyle(Workshop.smoke)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 24)
+    }
+}
+
+/// A game, as a tag on the workbench: its own icon and colour (each game
+/// has its own look inside), on charred wood with a brass edge.
 private struct GameCard: View {
     let entry: GameEntry
     var badge: String?
@@ -183,27 +220,35 @@ private struct GameCard: View {
                 .foregroundStyle(.white)
                 .frame(width: 60, height: 60)
                 .background(entry.tint.gradient, in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Workshop.brass.opacity(0.35), lineWidth: 1))
             VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(entry.name).font(.title3.bold())
-                    if let badge {
-                        Text(badge)
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(entry.tint.opacity(0.15), in: Capsule())
-                            .foregroundStyle(entry.tint)
-                    }
+                Text(entry.name)
+                    .font(Workshop.didot(24, bold: true))
+                    .foregroundStyle(Workshop.ash)
+                if let badge {
+                    Label(badge, systemImage: "flame.fill")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Workshop.ember.opacity(0.18), in: Capsule())
+                        .foregroundStyle(Workshop.flame)
                 }
                 Text(entry.blurb)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Workshop.smoke)
                     .multilineTextAlignment(.leading)
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+            Image(systemName: "chevron.right").foregroundStyle(Workshop.brass.opacity(0.7))
         }
         .padding()
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
+        .background {
+            RoundedRectangle(cornerRadius: 18)
+                .fill(LinearGradient(colors: [Workshop.char.opacity(0.92), Workshop.soot.opacity(0.92)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+        }
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Workshop.brass.opacity(0.3), lineWidth: 1))
+        .shadow(color: .black.opacity(0.5), radius: 8, y: 4)
+        .contentShape(RoundedRectangle(cornerRadius: 18))
     }
 }
