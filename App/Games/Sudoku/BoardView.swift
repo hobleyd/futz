@@ -112,17 +112,20 @@ struct GridLines: Shape {
     }
 }
 
-/// Digits 1–9 in a row, each showing how many are left to place.
+/// Digits 1–9 in a row, each showing how many are left to place. A key
+/// sinks and darkens while it's held, with a tap you can feel.
 struct NumberPad: View {
     var remaining: [Int]?
     var notesMode = false
     var onDigit: (Int) -> Void
+    @State private var taps = 0
 
     var body: some View {
         HStack(spacing: 6) {
             ForEach(1...9, id: \.self) { d in
                 let left = remaining.map { $0[d - 1] }
                 Button {
+                    taps += 1
                     onDigit(d)
                 } label: {
                     VStack(spacing: 2) {
@@ -135,13 +138,24 @@ struct NumberPad: View {
                         }
                     }
                     .frame(maxWidth: .infinity, minHeight: 58)
-                    .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PadKeyStyle())
                 .opacity(left == 0 ? 0.35 : 1)
                 .accessibilityLabel(notesMode ? "Note \(d)" : "\(d)")
                 .accessibilityValue(left.map { "\($0) left" } ?? "")
             }
         }
+        .sensoryFeedback(.impact(weight: .light), trigger: taps)
+    }
+}
+
+/// A number pad key: pressed, it shrinks a little and its background darkens.
+private struct PadKeyStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(RoundedRectangle(cornerRadius: 10))
+            .background(Color.secondary.opacity(configuration.isPressed ? 0.3 : 0.12), in: RoundedRectangle(cornerRadius: 10))
+            .scaleEffect(configuration.isPressed ? 0.9 : 1)
+            .animation(.spring(duration: 0.18, bounce: 0.35), value: configuration.isPressed)
     }
 }
