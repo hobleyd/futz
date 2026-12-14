@@ -231,3 +231,37 @@ fn lab_undo_restart_and_errors() {
     call(&core, "lab.abandon", json!({}));
     assert!(call(&core, "lab.current", json!({})).is_null());
 }
+
+#[test]
+fn a_game_of_blocks_through_the_api() {
+    let core = core();
+    let cat = call(&core, "blocks.catalog", json!({}));
+    assert_eq!(cat["played"], 0);
+    assert!(cat["best"].is_null());
+    assert!(call(&core, "blocks.current", json!({})).is_null());
+
+    let game = call(&core, "blocks.new", json!({}));
+    assert_eq!(game["size"], 8);
+    assert_eq!(game["hand"].as_array().unwrap().len(), 3);
+    assert_eq!(call(&core, "blocks.current", json!({}))["id"], game["id"]);
+
+    // Play the first piece that fits wherever it first fits, until it's over.
+    let mut game = game;
+    let mut moves = 0;
+    while game["over"] == false {
+        let hand = game["hand"].as_array().unwrap().clone();
+        let slot = hand.iter().position(|h| h["fits"] == true).expect("the game would be over");
+        let out = (0..8)
+            .flat_map(|r| (0..8).map(move |c| (r, c)))
+            .map(|(r, c)| call(&core, "blocks.place", json!({ "slot": slot, "row": r, "col": c })))
+            .find(|out| out["placement"]["placed"] == true)
+            .expect("it fits somewhere");
+        game = out["game"].clone();
+        moves += 1;
+        assert!(moves < 1000);
+    }
+    assert!(call(&core, "blocks.current", json!({})).is_null(), "a finished game's save is cleared");
+    let cat = call(&core, "blocks.catalog", json!({}));
+    assert_eq!(cat["played"], 1);
+    assert_eq!(cat["best"], game["score"]);
+}

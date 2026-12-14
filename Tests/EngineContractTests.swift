@@ -140,4 +140,30 @@ final class EngineContractTests: XCTestCase {
         let none = try await lab.current()
         XCTAssertNil(none)
     }
+
+    func testAGameOfBlocks() async throws {
+        let blocks = EngineBlocksService(engine: Engine(dataDir: dir))
+        let catalog = try await blocks.catalog()
+        XCTAssertEqual(catalog.played, 0)
+        XCTAssertNil(catalog.best)
+
+        var game = try await blocks.newGame()
+        XCTAssertEqual(game.size, 8)
+        XCTAssertEqual(game.hand.compactMap { $0 }.count, 3)
+        XCTAssertTrue(game.board.allSatisfy { $0 == nil })
+
+        let piece = try XCTUnwrap(game.hand[0])
+        let miss = try await blocks.place(slot: 0, row: 7, col: 7)
+        XCTAssertFalse(miss.placement.placed, "a tetromino can't sit in the corner cell")
+        let hit = try await blocks.place(slot: 0, row: 0, col: 0)
+        XCTAssertTrue(hit.placement.placed)
+        game = hit.game
+        XCTAssertEqual(game.score, 4)
+        XCTAssertNil(game.hand[0])
+        for cell in piece.shape.cells {
+            XCTAssertEqual(game.block(cell[0], cell[1]), piece.shape.kind)
+        }
+        let current = try await blocks.current()
+        XCTAssertEqual(current?.id, game.id)
+    }
 }

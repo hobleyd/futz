@@ -18,6 +18,8 @@ enum Route: Hashable {
     case anagramGame
     case lab
     case labGame
+    case blocks
+    case blocksGame
 }
 
 /// A game on the home screen.
@@ -36,6 +38,7 @@ struct HomeView: View {
     let sudoku: SudokuStore
     let anagram: AnagramStore
     let lab: LabStore
+    let blocks: BlocksStore
 
     /// Alphabetical, so a new game can be added anywhere in the list.
     private let games = [
@@ -48,6 +51,9 @@ struct HomeView: View {
         GameEntry(id: .lab, name: "Mad Lab",
                   blurb: "Pour bubbling reagents between flasks until each holds just one. Mwahaha.",
                   systemImage: "testtube.2", tint: .green),
+        GameEntry(id: .blocks, name: "Toy Blocks",
+                  blurb: "Drag wooden blocks onto the tray. Fill a row or column to clear it; clear several at once to multiply.",
+                  systemImage: "square.grid.3x3.middle.filled", tint: Color(red: 0.93, green: 0.30, blue: 0.27)),
     ].sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
     private func inProgress(_ route: Route) -> Bool {
@@ -55,6 +61,7 @@ struct HomeView: View {
         case .sudoku: sudoku.inProgress != nil
         case .anagram: anagram.inProgress != nil
         case .lab: lab.inProgress != nil
+        case .blocks: blocks.inProgress != nil
         default: false
         }
     }
@@ -103,19 +110,24 @@ struct HomeView: View {
                     LabHomeView(store: lab, navigator: navigator)
                 case .labGame:
                     LabGameView(store: lab)
+                case .blocks:
+                    BlocksHomeView(store: blocks, navigator: navigator)
+                case .blocksGame:
+                    BlocksGameView(store: blocks)
                 }
             }
             .task {
                 async let s: Void = sudoku.load()
                 async let a: Void = anagram.load()
                 async let l: Void = lab.load()
-                _ = await (s, a, l)
+                async let b: Void = blocks.load()
+                _ = await (s, a, l, b)
                 #if DEBUG
                 await debugLaunch()
                 #endif
             }
         }
-        .alert("Something went wrong", isPresented: Binding(get: { error != nil }, set: { if !$0 { sudoku.error = nil; anagram.error = nil; lab.error = nil } })) {
+        .alert("Something went wrong", isPresented: Binding(get: { error != nil }, set: { if !$0 { sudoku.error = nil; anagram.error = nil; lab.error = nil; blocks.error = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(error ?? "")
@@ -123,7 +135,7 @@ struct HomeView: View {
     }
 
     private var error: String? {
-        sudoku.error ?? anagram.error ?? lab.error
+        sudoku.error ?? anagram.error ?? lab.error ?? blocks.error
     }
 }
 
@@ -138,8 +150,33 @@ extension HomeView {
     /// front page), and FUTZ_DEBUG_GUESS=<word,word…> then guesses them.
     /// FUTZ_DEBUG_LAB=<level id> starts a Mad Lab rack (=list opens its front
     /// page), and FUTZ_DEBUG_LAB_HINTS=<n> then follows that many hints.
+    /// FUTZ_DEBUG_BLOCKS=new starts a game of Toy Blocks (=list opens its
+    /// front page), and FUTZ_DEBUG_BLOCKS_MOVES=<n> then plays that many
+    /// pieces, each where it clears the most (FUTZ_DEBUG_BLOCKS_UNTIL_CLEAR=1
+    /// stops after the first that clears a line).
     func debugLaunch() async {
         let env = ProcessInfo.processInfo.environment
+        if let arg = env["FUTZ_DEBUG_BLOCKS"] {
+            let started = arg == "new" ? await blocks.start() : false
+            navigator.path = started ? [.blocks, .blocksGame] : [.blocks]
+            for _ in 0..<(Int(env["FUTZ_DEBUG_BLOCKS_MOVES"] ?? "") ?? 0) {
+                guard let game = blocks.game, !game.over else { break }
+                // The move that clears the most lines; the first that fits if none do.
+                let spots = (0..<game.size).flatMap { r in (0..<game.size).map { (r, $0) } }
+                let moves = game.hand.indices.flatMap { slot -> [(Int, (Int, Int), Int)] in
+                    guard let piece = game.hand[slot] else { return [] }
+                    return spots.filter { game.fits(piece.shape, row: $0.0, col: $0.1) }.map { spot in
+                        let lines = game.wouldClear(piece.shape, row: spot.0, col: spot.1)
+                        return (slot, spot, lines.rows.count + lines.cols.count)
+                    }
+                }
+                guard let (slot, spot, _) = moves.max(by: { $0.2 < $1.2 }) else { break }
+                await blocks.place(slot: slot, row: spot.0, col: spot.1)
+                if env["FUTZ_DEBUG_BLOCKS_UNTIL_CLEAR"] == "1", blocks.lastClear != nil { break }
+                try? await Task.sleep(for: .milliseconds(150))
+            }
+            return
+        }
         if let level = env["FUTZ_DEBUG_LAB"] {
             let started = level != "list" ? await lab.start(level: level) : false
             navigator.path = started ? [.lab, .labGame] : [.lab]

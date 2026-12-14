@@ -1,6 +1,6 @@
 # Futz
 
-An iPhone app of the time-wasting games I like to play, done better: Sudoku, Anagrams and Mad Lab.
+An iPhone app of the time-wasting games I like to play, done better: Sudoku, Anagrams, Mad Lab and Toy Blocks.
 
 ## Sudoku
 
@@ -72,6 +72,18 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
   pours to take back (and does it for you). Undo as often as you like, or restart.
 - Each level counts the racks you've solved, how many without hints, and your fewest pours.
 
+## Toy Blocks
+
+- **Drag the pieces onto the tray.** Three pieces at a time, each one of the seven Tetris
+  shapes turned any of its ways (19 in all), go onto an 8 × 8 board. Three more come when
+  they're all down. A dragged piece rides above your finger, a ghost shows where it would land,
+  and the rows and columns it would fill light up.
+- **Fill a row or a column and it clears.** Rows and columns filled together clear together.
+- **Score:** a point for each block, and 10 for each line cleared, multiplied by the number
+  cleared at once: one line scores 10, two ×2 (40), three ×3 (90), and so on.
+- **It's over when none of your pieces will fit.** A piece that fits nowhere is greyed out.
+  Futz keeps your best score.
+
 ## How it's built
 
     core/src/
@@ -91,6 +103,9 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
       lab/
         flasks.rs       the pour rule, dealing a rack, a solver (depth-first, on the heap)
         game.rs         a rack in play: pours, undo, restart, hints that keep to a plan
+      blocks/
+        shapes.rs       the seven tetrominoes in every orientation
+        game.rs         the board, the hand, placing a piece, clearing lines, scoring
       db.rs             SQLite: game in progress, results, puzzles dealt
       api/              what the app can call, one module per game
       ffi.rs            the C function Swift calls
@@ -104,6 +119,7 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
                         reader (PuzzleScanner: Vision finds the grid and reads the digits)
       Games/Anagram/    service, store, views, and the letter wheel
       Games/Lab/        Mad Lab: service, store, views, the flask and the reagents
+      Games/Blocks/     Toy Blocks: service, store, views, the wooden blocks
     Tests/              XCTest: the store against a fake, the real engine's contract
     tools/              icon, install-to-iPhone, simulator
 

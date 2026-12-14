@@ -87,6 +87,16 @@ impl Db {
         )?)
     }
 
+    /// For games scored by points (kept in `seconds`): how many were played
+    /// and the highest score.
+    pub fn high_score(&self, game: &str, category: &str) -> Result<(u32, Option<f64>)> {
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*), MAX(seconds) FROM results WHERE game = ?1 AND category = ?2",
+            params![game, category],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
+    }
+
     pub fn mark_dealt(&self, game: &str, puzzle: &str) -> Result<()> {
         self.conn.execute("INSERT OR IGNORE INTO dealt (game, puzzle) VALUES (?1, ?2)", params![game, puzzle])?;
         Ok(())
