@@ -2,7 +2,7 @@
 name = "futz-core"
 version = "0.1.0"
 edition = "2021"
-description = "Engine for Futz, a collection of time-wasting games: Sudoku solving, grading by technique, generation and hints."
+description = "Engine for Futz, a collection of time-wasting games: Sudoku (solving, grading by technique, generation and hints) and Anagrams."
 
 [lib]
 name = "futz_core"

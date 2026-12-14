@@ -1,0 +1,143 @@
+import Foundation
+import Observation
+
+/// Anagrams' screens' state: the front page, the puzzle in play, the order
+/// the letters sit round the wheel, and what the last guess came to. Whether
+/// a word counts is the engine's call.
+@MainActor
+@Observable
+final class AnagramStore {
+    let service: AnagramService
+
+    private(set) var catalog: AnagramCatalog?
+    private(set) var game: AnagramGame?
+    /// The letters' places round the wheel: `order[i]` is the index into
+    /// `game.letters` of the letter in place `i`.
+    private(set) var order: [Int] = []
+    /// What the last guess came to, for the line above the wheel.
+    private(set) var feedback: Feedback?
+    /// The word just found, which the list scrolls to and lights up.
+    private(set) var lastFound: String?
+    var error: String?
+    private(set) var busy = false
+
+    struct Feedback: Equatable {
+        let word: String
+        let result: AnagramGuess
+        /// Tells one guess from the next, even of the same word.
+        let id = UUID()
+    }
+
+    init(service: AnagramService) {
+        self.service = service
+    }
+
+    // MARK: Loading
+
+    func load() async {
+        do {
+            async let c = service.catalog()
+            async let g = service.current()
+            catalog = try await c
+            let current = try await g
+            if game?.id != current?.id { setGame(current) }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// The puzzle in progress, if there's one that isn't over.
+    var inProgress: AnagramGame? {
+        guard let game, !game.finished else { return nil }
+        return game
+    }
+
+    /// The puzzle's letters, in capitals.
+    var letters: [Character] { Array(game?.letters.uppercased() ?? "") }
+
+    /// Deals the letters of a random word `length` long.
+    @discardableResult
+    func start(length: Int) async -> Bool {
+        await replaceGame { try await self.service.newGame(length: length) }
+    }
+
+    /// A puzzle from your own letters.
+    @discardableResult
+    func enter(letters: String) async -> Bool {
+        await replaceGame { try await self.service.enter(letters: letters) }
+    }
+
+    private func replaceGame(_ make: @escaping () async throws -> AnagramGame) async -> Bool {
+        busy = true
+        defer { busy = false }
+        do {
+            setGame(try await make())
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
+    func abandon() async {
+        do {
+            try await service.abandon()
+            setGame(nil)
+            catalog = try await service.catalog()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func setGame(_ new: AnagramGame?) {
+        game = new
+        order = Array(0..<(new?.letters.count ?? 0))
+        feedback = nil
+        lastFound = nil
+    }
+
+    // MARK: Play
+
+    func shuffle() {
+        guard order.count > 1 else { return }
+        let before = order
+        repeat { order.shuffle() } while order == before
+    }
+
+    /// A word traced on the wheel. A single letter (a tap, or a trace
+    /// abandoned) is nothing.
+    func guess(_ word: String) async {
+        guard let game, !game.finished, word.count > 1 else { return }
+        let lower = word.lowercased()
+        if lower.count < (catalog?.minWord ?? 3) {
+            feedback = Feedback(word: word, result: .tooShort)
+            return
+        }
+        if game.words.contains(where: { $0.word == lower }) {
+            feedback = Feedback(word: word, result: .alreadyFound)
+            lastFound = lower
+            return
+        }
+        do {
+            let out = try await service.guess(lower)
+            self.game = out.game
+            feedback = Feedback(word: word, result: out.result)
+            if out.result == .found { lastFound = lower }
+            if out.game.finished { catalog = try? await service.catalog() }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Shows every word, which ends the puzzle.
+    func reveal() async {
+        guard game?.finished == false else { return }
+        do {
+            game = try await service.reveal()
+            feedback = nil
+            catalog = try? await service.catalog()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}

@@ -1,6 +1,6 @@
 # Futz
 
-An iPhone app of the time-wasting games I like to play, done better. The first is Sudoku.
+An iPhone app of the time-wasting games I like to play, done better: Sudoku and Anagrams.
 
 ## Sudoku
 
@@ -39,6 +39,24 @@ An iPhone app of the time-wasting games I like to play, done better. The first i
   saved after every move. Each rule keeps how many you've solved, how many without hints, and
   your best time.
 
+## Anagrams
+
+- **Pick a length** (4 to 10 letters) and you get the letters of a random word that long, mixed
+  up round a wheel. Drag from letter to letter to spell a word, and drag back onto the letter
+  before to take one off. The shuffle button in the middle moves the letters round.
+- **Every word to find is listed** above the wheel: shortest first, then alphabetical, a box per
+  letter until you find it, in as many columns as fit. A word you find scrolls into view and
+  lights up.
+- **Or bring your own letters** (up to 15), e.g. a Scrabble rack, and find every word in them.
+- **Show Every Word** ends the puzzle and shows the ones you missed in red. Each length counts
+  the puzzles you've played and how many you found every word in.
+- **The dictionary is Collins Scrabble Words**: the SharpBlue dictionary's list (CSW15, plus
+  words dropped from CSW12 it kept), with the words CSW19 and CSW24 added, 281,558 in all.
+  Words of 3 letters or more count.
+- **Tap a word you've found** (or one shown at the end) for its definition from the SharpBlue
+  dictionary, with examples. A form of another word says so ("Plural of ROUND") and gives that
+  word's meanings.
+
 ## How it's built
 
     core/src/
@@ -51,15 +69,22 @@ An iPhone app of the time-wasting games I like to play, done better. The first i
         generate.rs     random grid, dig out symmetric pairs while unique
         bank.rs         the graded puzzle bank (bank/sudoku.txt)
         game.rs         a puzzle in play: entries, notes, undo, hints
+      anagram/
+        dictionary.rs   dict.db: the word list, every word some letters make, definitions
+        definitions.rs  reading dict.db's words and what a word means
+        game.rs         a puzzle in play: the letters, the words, what's found
       db.rs             SQLite: game in progress, results, puzzles dealt
       api/              what the app can call, one module per game
       ffi.rs            the C function Swift calls
     core/bank/sudoku.txt   ~60 puzzles per rule, made by examples/build_bank.rs
+    core/words/dict.db     the SharpBlue dictionary: the anagram words and their definitions
+                           (not in git: tools/fetch-dictionary.sh)
     App/
       Core/             Engine (the FFI)
       Home/             the list of games, navigation
       Games/Sudoku/     service (typed API), store (screen logic), views, and the photo
                         reader (PuzzleScanner: Vision finds the grid and reads the digits)
+      Games/Anagram/    service, store, views, and the letter wheel
     Tests/              XCTest: the store against a fake, the real engine's contract
     tools/              icon, install-to-iPhone, simulator
 
@@ -106,6 +131,12 @@ You need Rust (via rustup) with the iOS targets, Xcode 27 or later, and XcodeGen
     open Futz.xcodeproj
 
 Xcode builds the engine itself in a build phase (`scripts/build-rust.sh`).
+
+Anagrams uses the SharpBlue dictionary (`dict.db`, the file dictws serves) for its words and
+definitions. Its words are Collins Scrabble Words, which Collins licenses, so it isn't in git.
+The app ships it, so fetch it before building:
+
+    tools/fetch-dictionary.sh   # needs ssh to ishtar
 
     cd core && cargo test        # the engine's tests (Rust)
     xcodebuild test -project Futz.xcodeproj -scheme Futz \

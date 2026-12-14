@@ -1,0 +1,64 @@
+import Foundation
+
+/// Everything Anagrams asks of the engine, typed, so the store can be tested
+/// against a fake.
+protocol AnagramService: Sendable {
+    func catalog() async throws -> AnagramCatalog
+    func current() async throws -> AnagramGame?
+    func newGame(length: Int) async throws -> AnagramGame
+    func enter(letters: String) async throws -> AnagramGame
+    func guess(_ word: String) async throws -> AnagramGuessResult
+    func reveal() async throws -> AnagramGame
+    func abandon() async throws
+    func define(_ word: String) async throws -> WordDefinition
+}
+
+/// `AnagramService` over the Rust engine (`anagram.*` in core/src/api/anagram.rs).
+struct EngineAnagramService: AnagramService {
+    static let shared = EngineAnagramService(engine: Engine.shared)
+    let engine: EngineCalling
+
+    /// The SharpBlue dictionary (core/words/dict.db), shipped in the app: the
+    /// word list and the definitions.
+    static let dictionary = Bundle.main.url(forResource: "dict", withExtension: "db")
+
+    /// `args` plus the dictionary's path, for the calls that need it.
+    private func withDictionary(_ args: [String: Any]) throws -> [String: Any] {
+        guard let path = Self.dictionary?.path else {
+            throw EngineError(code: nil, message: "This build of Futz has no dictionary.")
+        }
+        return args.merging(["dictionary": path]) { a, _ in a }
+    }
+
+    func catalog() async throws -> AnagramCatalog {
+        try await engine.call("anagram.catalog", withDictionary([:]), as: AnagramCatalog.self)
+    }
+
+    func current() async throws -> AnagramGame? {
+        try await engine.call("anagram.current", [:], as: AnagramGame?.self)
+    }
+
+    func newGame(length: Int) async throws -> AnagramGame {
+        try await engine.call("anagram.new", withDictionary(["length": length]), as: AnagramGame.self)
+    }
+
+    func enter(letters: String) async throws -> AnagramGame {
+        try await engine.call("anagram.enter", withDictionary(["letters": letters]), as: AnagramGame.self)
+    }
+
+    func guess(_ word: String) async throws -> AnagramGuessResult {
+        try await engine.call("anagram.guess", ["word": word], as: AnagramGuessResult.self)
+    }
+
+    func reveal() async throws -> AnagramGame {
+        try await engine.call("anagram.reveal", [:], as: AnagramGame.self)
+    }
+
+    func abandon() async throws {
+        _ = try await engine.call("anagram.abandon", [:], as: Nothing.self)
+    }
+
+    func define(_ word: String) async throws -> WordDefinition {
+        try await engine.call("anagram.define", withDictionary(["word": word]), as: WordDefinition.self)
+    }
+}

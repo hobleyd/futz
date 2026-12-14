@@ -14,6 +14,8 @@ enum Route: Hashable {
     case sudokuGame
     case sudokuEnter
     case sudokuRule(RuleInfo)
+    case anagram
+    case anagramGame
 }
 
 /// A game on the home screen.
@@ -25,17 +27,28 @@ private struct GameEntry: Identifiable {
     let tint: Color
 }
 
-/// The list of games. Sudoku is the first; each new game adds an entry and
-/// its routes.
+/// The list of games. Each new game adds an entry and its routes.
 struct HomeView: View {
     @Bindable var navigator: Navigator
     let sudoku: SudokuStore
+    let anagram: AnagramStore
 
     private let games = [
         GameEntry(id: .sudoku, name: "Sudoku",
                   blurb: "Puzzles sorted by the rules they need, and hints that name the rule, not the answer.",
                   systemImage: "square.grid.3x3.fill", tint: .indigo),
+        GameEntry(id: .anagram, name: "Anagrams",
+                  blurb: "Trace words round a wheel of letters until you've found every one in the Scrabble dictionary.",
+                  systemImage: "circle.hexagonpath.fill", tint: .orange),
     ]
+
+    private func inProgress(_ route: Route) -> Bool {
+        switch route {
+        case .sudoku: sudoku.inProgress != nil
+        case .anagram: anagram.inProgress != nil
+        default: false
+        }
+    }
 
     var body: some View {
         NavigationStack(path: $navigator.path) {
@@ -43,7 +56,7 @@ struct HomeView: View {
                 VStack(spacing: 14) {
                     ForEach(games) { game in
                         NavigationLink(value: game.id) {
-                            GameCard(entry: game, badge: game.id == .sudoku && sudoku.inProgress != nil ? "In progress" : nil)
+                            GameCard(entry: game, badge: inProgress(game.id) ? "In progress" : nil)
                         }
                         .buttonStyle(.plain)
                     }
@@ -67,20 +80,30 @@ struct HomeView: View {
                     EnterPuzzleView(store: sudoku, navigator: navigator)
                 case let .sudokuRule(rule):
                     RuleView(rule: rule, service: sudoku.service)
+                case .anagram:
+                    AnagramHomeView(store: anagram, navigator: navigator)
+                case .anagramGame:
+                    AnagramGameView(store: anagram)
                 }
             }
             .task {
-                await sudoku.load()
+                async let s: Void = sudoku.load()
+                async let a: Void = anagram.load()
+                _ = await (s, a)
                 #if DEBUG
                 await debugLaunch()
                 #endif
             }
         }
-        .alert("Something went wrong", isPresented: Binding(get: { sudoku.error != nil }, set: { if !$0 { sudoku.error = nil } })) {
+        .alert("Something went wrong", isPresented: Binding(get: { error != nil }, set: { if !$0 { sudoku.error = nil; anagram.error = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(sudoku.error ?? "")
+            Text(error ?? "")
         }
+    }
+
+    private var error: String? {
+        sudoku.error ?? anagram.error
     }
 }
 
@@ -90,9 +113,20 @@ extension HomeView {
     /// FUTZ_DEBUG_SUDOKU=<rule id> starts a puzzle needing it (=list opens the
     /// rule list), FUTZ_DEBUG_HINT=<1–3> then asks for a hint to that level,
     /// and FUTZ_DEBUG_NOTES=1 fills in the notes first. FUTZ_DEBUG_RULE=<rule
-    /// id> opens that rule's page.
+    /// id> opens that rule's page. FUTZ_DEBUG_ANAGRAM=<length or letters>
+    /// starts an anagram puzzle that long or of those letters (=list opens its
+    /// front page), and FUTZ_DEBUG_GUESS=<word,word…> then guesses them.
     func debugLaunch() async {
         let env = ProcessInfo.processInfo.environment
+        if let arg = env["FUTZ_DEBUG_ANAGRAM"] {
+            let started = if let n = Int(arg) { await anagram.start(length: n) } else if arg != "list" { await anagram.enter(letters: arg) } else { false }
+            navigator.path = started ? [.anagram, .anagramGame] : [.anagram]
+            for word in (env["FUTZ_DEBUG_GUESS"] ?? "").split(separator: ",") {
+                try? await Task.sleep(for: .milliseconds(600))
+                await anagram.guess(String(word))
+            }
+            return
+        }
         if let id = env["FUTZ_DEBUG_RULE"],
            let rule = sudoku.catalog?.tiers.flatMap(\.rules).first(where: { $0.id == id })?.technique {
             navigator.path = [.sudoku, .sudokuRule(rule)]

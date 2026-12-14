@@ -4,10 +4,11 @@ import SwiftUI
 struct FutzApp: App {
     @State private var navigator = Navigator()
     @State private var sudoku = SudokuStore(service: EngineSudokuService.shared)
+    @State private var anagram = AnagramStore(service: EngineAnagramService.shared)
 
     var body: some Scene {
         WindowGroup {
-            HomeView(navigator: navigator, sudoku: sudoku)
+            HomeView(navigator: navigator, sudoku: sudoku, anagram: anagram)
         }
     }
 }

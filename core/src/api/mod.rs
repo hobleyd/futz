@@ -6,18 +6,21 @@
 //! methods it owns (prefixed with the game's name) and passes on the rest:
 //!
 //! - `sudoku`: `sudoku.*`
+//! - `anagram`: `anagram.*`
 
+mod anagram;
 mod sudoku;
 #[cfg(test)]
 mod tests;
 
+use crate::anagram::dictionary::Dictionary;
 use crate::db::Db;
 use crate::error::{Error, Result};
 use crate::rng::Rng;
 use serde::Deserialize;
 use serde_json::Value;
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 pub struct Core {
     #[allow(dead_code)]
@@ -26,6 +29,8 @@ pub struct Core {
     rng: Mutex<Rng>,
     /// Game calls change one saved game, so they run one at a time.
     play: Mutex<()>,
+    /// The dictionary (dict.db), once a call has given its path, and that path.
+    dictionary: Mutex<Option<(PathBuf, Arc<Dictionary>)>>,
 }
 
 /// A required argument.
@@ -41,7 +46,7 @@ fn opt<T: for<'de> Deserialize<'de>>(args: &Value, key: &str) -> Option<T> {
 
 /// Each game's handler: `None` if the method isn't one of its own.
 type Handler = fn(&Core, &str, &Value) -> Option<Result<Value>>;
-const HANDLERS: &[Handler] = &[sudoku::handle];
+const HANDLERS: &[Handler] = &[sudoku::handle, anagram::handle];
 
 impl Core {
     pub fn open(data_dir: impl Into<PathBuf>) -> Result<Core> {
@@ -52,7 +57,7 @@ impl Core {
     }
 
     pub fn with_db(data_dir: PathBuf, db: Db, rng: Rng) -> Core {
-        Core { data_dir, db: Mutex::new(db), rng: Mutex::new(rng), play: Mutex::new(()) }
+        Core { data_dir, db: Mutex::new(db), rng: Mutex::new(rng), play: Mutex::new(()), dictionary: Mutex::new(None) }
     }
 
     pub fn call(&self, method: &str, args: &Value) -> Result<Value> {

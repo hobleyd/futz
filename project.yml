@@ -23,7 +23,13 @@ targets:
   Futz:
     type: application
     platform: iOS
-    sources: [App]
+    sources:
+      - App
+      # The SharpBlue dictionary: the anagram words and definitions. Fetched by
+      # tools/fetch-dictionary.sh, not in git (Collins licenses the word list).
+      - path: core/words/dict.db
+        buildPhase: resources
+        optional: true
     preBuildScripts:
       - name: Build Rust engine
         script: '"$PROJECT_DIR/scripts/build-rust.sh"'

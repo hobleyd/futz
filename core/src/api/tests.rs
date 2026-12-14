@@ -109,3 +109,61 @@ fn every_rule_has_an_example() {
     }
     assert!(core.call("sudoku.example", &json!({ "technique": "nope" })).is_err());
 }
+
+/// `args` with the path of the test dictionary (dict.db).
+fn with_dict(mut args: Value) -> Value {
+    args["dictionary"] = json!(crate::anagram::tests::dictionary_path());
+    args
+}
+
+#[test]
+fn an_anagram_puzzle_through_the_api() {
+    let core = core();
+    let cat = call(&core, "anagram.catalog", with_dict(json!({})));
+    assert_eq!(cat["in_progress"], false);
+    assert_eq!(cat["lengths"][0]["length"], 4);
+    assert!(cat["dictionary_size"].as_u64().unwrap() > 280_000);
+    assert!(call(&core, "anagram.current", json!({})).is_null());
+
+    let game = call(&core, "anagram.new", with_dict(json!({ "length": 7 })));
+    assert_eq!(game["letters"].as_str().unwrap().len(), 7);
+    assert!(game["total"].as_u64().unwrap() >= 7);
+    assert!(game["source_word"].is_null());
+    assert_eq!(call(&core, "anagram.current", json!({}))["id"], game["id"]);
+
+    let out = call(&core, "anagram.guess", json!({ "word": "zzz" }));
+    assert_eq!(out["result"], "not_the_letters");
+    let revealed = call(&core, "anagram.reveal", json!({}));
+    assert_eq!(revealed["finished"], true);
+    assert!(revealed["source_word"].is_string());
+    assert!(call(&core, "anagram.current", json!({})).is_null(), "a finished puzzle's save is cleared");
+    let cat = call(&core, "anagram.catalog", with_dict(json!({})));
+    assert_eq!(cat["lengths"][3]["played"], 1);
+    assert_eq!(cat["lengths"][3]["completed"], 0);
+}
+
+#[test]
+fn finding_every_word_of_your_own_letters() {
+    let core = core();
+    let game = call(&core, "anagram.enter", with_dict(json!({ "letters": "cat" })));
+    assert_eq!(game["source"], "entered");
+    assert_eq!(game["total"], 2, "act, cat");
+    for (i, w) in ["act", "cat"].iter().enumerate() {
+        let out = call(&core, "anagram.guess", json!({ "word": w }));
+        assert_eq!(out["result"], "found", "{w}");
+        assert_eq!(out["game"]["finished"], i == 1);
+    }
+    assert!(call(&core, "anagram.current", json!({})).is_null());
+    assert!(core.call("anagram.guess", &json!({ "word": "cat" })).is_err(), "nothing in progress");
+    assert!(core.call("anagram.enter", &with_dict(json!({ "letters": "x" }))).is_err());
+}
+
+#[test]
+fn anagram_calls_need_the_dictionary() {
+    let core = core();
+    assert!(core.call("anagram.new", &json!({ "length": 5 })).is_err());
+    let err = core.call("anagram.new", &json!({ "length": 5, "dictionary": "/no/such/dict.db" })).unwrap_err();
+    assert!(err.message.contains("no dictionary"), "{err}");
+    let d = call(&core, "anagram.define", with_dict(json!({ "word": "teas" })));
+    assert_eq!(d["links"][0]["relation"], "Plural of");
+}

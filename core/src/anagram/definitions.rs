@@ -1,0 +1,156 @@
+//! Reading dict.db: its word list, and what a word means.
+//!
+//! A definition is either a meaning or a pointer to another word: its
+//! `type_id` says how it relates ("plural of", "past tense of", …) and its
+//! text is that word. Pointers are followed, a few deep, to the meanings.
+
+use crate::error::{Error, Result};
+use rusqlite::{params_from_iter, Connection, OpenFlags, OptionalExtension};
+use serde::Serialize;
+use std::collections::HashMap;
+use std::path::Path;
+
+/// How far to follow "plural of" → "superlative of" → … before stopping.
+const MAX_DEPTH: usize = 3;
+
+pub struct Definitions {
+    conn: Connection,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Sense {
+    pub text: String,
+    pub examples: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Link {
+    /// "Plural of", "Past tense of", …
+    pub relation: String,
+    /// Anything the dictionary adds, e.g. "obsolete" or "Scottish".
+    pub note: Option<String>,
+    pub definition: Definition,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Definition {
+    pub word: String,
+    pub senses: Vec<Sense>,
+    /// Other words this one is a form of, with their definitions.
+    pub links: Vec<Link>,
+}
+
+/// What a `type_id` says the word is of the word in the text.
+fn relation(type_id: i64) -> Option<&'static str> {
+    Some(match type_id {
+        1 => "Plural of",
+        2 => "Past tense of",
+        3 => "Present participle of",
+        4 => "Another word for",
+        5 => "Informal for",
+        6 => "Superlative of",
+        7 => "Comparative of",
+        8 => "Adjective from",
+        9 => "Opposite of",
+        10 => "Adverb from",
+        11 | 12 => "Noun from",
+        _ => return None,
+    })
+}
+
+/// "ache (obsolete)" → ("ache", Some("obsolete")).
+fn split_note(text: &str) -> (String, Option<String>) {
+    let text = text.trim();
+    match text.split_once('(') {
+        Some((head, rest)) if !head.trim().is_empty() => {
+            let note = rest.trim_end().trim_end_matches(')').trim();
+            (head.trim().to_lowercase(), (!note.is_empty()).then(|| note.to_string()))
+        }
+        _ => (text.to_lowercase(), None),
+    }
+}
+
+impl Definitions {
+    /// Opens `dict.db` read-only. It's never written, so SQLite needn't lock it.
+    pub fn open(path: &Path) -> Result<Definitions> {
+        if !path.exists() {
+            return Err(Error::new("This build of Futz has no dictionary."));
+        }
+        let uri = format!("file:{}?immutable=1", path.display());
+        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        Ok(Definitions { conn: Connection::open_with_flags(uri, flags)? })
+    }
+
+    /// Every word in the `words` table.
+    pub fn words(&self) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare("SELECT word FROM words")?;
+        let words = stmt.query_map([], |r| r.get::<_, Option<String>>(0))?.collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(words.into_iter().flatten().collect())
+    }
+
+    pub fn define(&self, word: &str) -> Result<Definition> {
+        self.define_at(&word.trim().to_lowercase(), 0)
+    }
+
+    fn word_id(&self, word: &str) -> Result<Option<i64>> {
+        Ok(self.conn.query_row("SELECT _id FROM words WHERE word = ?1", [word], |r| r.get(0)).optional()?)
+    }
+
+    fn define_at(&self, word: &str, depth: usize) -> Result<Definition> {
+        let mut out = Definition { word: word.to_string(), ..Default::default() };
+        let Some(id) = self.word_id(word)? else { return Ok(out) };
+
+        let mut stmt = self.conn.prepare("SELECT _id, coalesce(type_id, 0), definition FROM definitions WHERE word_id = ?1 ORDER BY _id")?;
+        let rows: Vec<(i64, i64, String)> = stmt
+            .query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, Option<String>>(2)?.unwrap_or_default())))?
+            .collect::<std::result::Result<_, _>>()?;
+        let examples = self.examples(rows.iter().map(|r| r.0))?;
+
+        for (def_id, type_id, text) in rows {
+            let text = text.trim();
+            if text.is_empty() {
+                continue;
+            }
+            if let Some(relation) = relation(type_id) {
+                let (base, note) = split_note(text);
+                if base != word && self.word_id(&base)?.is_some() {
+                    if out.links.iter().any(|l| l.definition.word == base) {
+                        continue;
+                    }
+                    let definition = if depth + 1 < MAX_DEPTH {
+                        self.define_at(&base, depth + 1)?
+                    } else {
+                        Definition { word: base.clone(), ..Default::default() }
+                    };
+                    out.links.push(Link { relation: relation.to_string(), note, definition });
+                    continue;
+                }
+                // Not a word in the list (e.g. "prayer, blessing"): say it as it is.
+                out.senses.push(Sense { text: format!("{} {text}", relation.to_lowercase()), examples: Vec::new() });
+                continue;
+            }
+            out.senses.push(Sense { text: text.to_string(), examples: examples.get(&def_id).cloned().unwrap_or_default() });
+        }
+        Ok(out)
+    }
+
+    /// Every definition's examples, in one pass over the examples table.
+    fn examples(&self, ids: impl Iterator<Item = i64>) -> Result<HashMap<i64, Vec<String>>> {
+        let ids: Vec<i64> = ids.collect();
+        let mut out: HashMap<i64, Vec<String>> = HashMap::new();
+        if ids.is_empty() {
+            return Ok(out);
+        }
+        let marks = vec!["?"; ids.len()].join(",");
+        let mut stmt =
+            self.conn.prepare(&format!("SELECT definition_id, example FROM examples WHERE definition_id IN ({marks}) ORDER BY _id"))?;
+        let rows = stmt.query_map(params_from_iter(ids.iter()), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?)))?;
+        for row in rows {
+            let (id, example) = row?;
+            if let Some(e) = example.map(|e| e.trim().trim_matches('"').trim().to_string()).filter(|e| !e.is_empty()) {
+                out.entry(id).or_default().push(e);
+            }
+        }
+        Ok(out)
+    }
+}

@@ -79,4 +79,31 @@ final class EngineContractTests: XCTestCase {
         let game = try await service.enter(puzzle: easy)
         XCTAssertEqual(game.source, "entered")
     }
+
+    func testAnAnagramPuzzle() async throws {
+        let anagrams = EngineAnagramService(engine: Engine(dataDir: dir))
+        let catalog = try await anagrams.catalog()
+        XCTAssertEqual(catalog.lengths.map(\.length), Array(4...10))
+        XCTAssertGreaterThan(catalog.dictionarySize, 280_000)
+
+        let game = try await anagrams.newGame(length: 6)
+        XCTAssertEqual(game.letters.count, 6)
+        XCTAssertEqual(game.words.count, game.total)
+        XCTAssertTrue(game.words.allSatisfy { $0.word == nil })
+        let current = try await anagrams.current()
+        XCTAssertEqual(current?.id, game.id)
+
+        let miss = try await anagrams.guess("qqq")
+        XCTAssertEqual(miss.result, .notTheLetters)
+        let over = try await anagrams.reveal()
+        XCTAssertTrue(over.finished)
+        XCTAssertNotNil(over.sourceWord)
+        XCTAssertTrue(over.words.allSatisfy { $0.word != nil })
+
+        let own = try await anagrams.enter(letters: "cat")
+        XCTAssertEqual(own.source, "entered")
+        let hit = try await anagrams.guess("act")
+        XCTAssertEqual(hit.result, .found)
+        XCTAssertEqual(hit.game.words.first { $0.found }?.word, "act")
+    }
 }
