@@ -167,3 +167,67 @@ fn anagram_calls_need_the_dictionary() {
     let d = call(&core, "anagram.define", with_dict(json!({ "word": "teas" })));
     assert_eq!(d["links"][0]["relation"], "Plural of");
 }
+
+#[test]
+fn a_lab_rack_through_the_api() {
+    let core = core();
+    let cat = call(&core, "lab.catalog", json!({}));
+    assert_eq!(cat["in_progress"], false);
+    let levels = cat["levels"].as_array().unwrap();
+    assert_eq!(levels.len(), 6);
+    assert_eq!(levels[0]["level"]["id"], "apprentice");
+    assert_eq!(levels[0]["level"]["flasks"], 6);
+    assert!(levels[0]["best_moves"].is_null());
+    assert!(call(&core, "lab.current", json!({})).is_null());
+
+    let game = call(&core, "lab.new", json!({ "level": "apprentice" }));
+    assert_eq!(game["flasks"].as_array().unwrap().len(), 6);
+    assert_eq!(game["capacity"], 4);
+    assert_eq!(game["moves"], 0);
+    assert_eq!(call(&core, "lab.current", json!({}))["id"], game["id"]);
+
+    // A pour that can't happen moves nothing.
+    let out = call(&core, "lab.pour", json!({ "from": 4, "to": 0 }));
+    assert_eq!(out["poured"], 0, "flask 4 is a spare, empty");
+
+    // Follow the hints to the end.
+    let mut last = game;
+    for _ in 0..200 {
+        let out = call(&core, "lab.hint", json!({}));
+        assert_eq!(out["hint"]["kind"], "pour");
+        let (from, to) = (out["hint"]["from"].clone(), out["hint"]["to"].clone());
+        let out = call(&core, "lab.pour", json!({ "from": from, "to": to }));
+        assert!(out["poured"].as_u64().unwrap() > 0);
+        last = out["game"].clone();
+        if last["solved"] == true {
+            break;
+        }
+    }
+    assert_eq!(last["solved"], true);
+    assert!(call(&core, "lab.current", json!({})).is_null(), "a solved rack's save is cleared");
+    let cat = call(&core, "lab.catalog", json!({}));
+    assert_eq!(cat["levels"][0]["solved"], 1);
+    assert_eq!(cat["levels"][0]["clean"], 0);
+    assert_eq!(cat["levels"][0]["best_moves"], last["moves"]);
+}
+
+#[test]
+fn lab_undo_restart_and_errors() {
+    let core = core();
+    assert!(core.call("lab.new", &json!({ "level": "intern" })).is_err());
+    assert!(core.call("lab.undo", &json!({})).is_err(), "nothing in progress");
+    call(&core, "lab.new", json!({ "level": "chemist" }));
+    let hint = call(&core, "lab.hint", json!({}))["hint"].clone();
+    let after = call(&core, "lab.pour", json!({ "from": hint["from"], "to": hint["to"] }))["game"].clone();
+    assert_eq!(after["moves"], 1);
+    assert_eq!(after["hints"], 1);
+    assert_eq!(after["can_undo"], true);
+    let undone = call(&core, "lab.undo", json!({}));
+    assert_eq!(undone["moves"], 0);
+    call(&core, "lab.pour", json!({ "from": hint["from"], "to": hint["to"] }));
+    let restarted = call(&core, "lab.restart", json!({}));
+    assert_eq!(restarted["flasks"], undone["flasks"]);
+    assert!(core.call("lab.pour", &json!({ "from": 99, "to": 0 })).is_err());
+    call(&core, "lab.abandon", json!({}));
+    assert!(call(&core, "lab.current", json!({})).is_null());
+}

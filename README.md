@@ -1,6 +1,6 @@
 # Futz
 
-An iPhone app of the time-wasting games I like to play, done better: Sudoku and Anagrams.
+An iPhone app of the time-wasting games I like to play, done better: Sudoku, Anagrams and Mad Lab.
 
 ## Sudoku
 
@@ -57,6 +57,21 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku and 
   dictionary, with examples. A form of another word says so ("Plural of ROUND") and gives that
   word's meanings.
 
+## Mad Lab
+
+- **Sort the reagents.** A rack of test tubes, each holding four layers of mixed reagents, and
+  two empty flasks. Tap a flask to pick it up and another to pour into it: the top layers go
+  if the flask is empty or has the same reagent on top, as many as fit. Sort every flask down
+  to one reagent and it's corked and bubbles. Sort them all: "It's alive!"
+- **Six levels**, from Apprentice (4 reagents, 6 flasks) to Evil Genius (14 reagents, 16
+  flasks). Every rack dealt has been solved by the engine first.
+- **Each reagent has a symbol** as well as a colour, so they can be told apart without telling
+  colours apart.
+- **Hints** show which flask to pour into which. Follow them and they keep to one plan, so
+  they finish the rack. If you've poured yourself into a dead end, the hint says how many
+  pours to take back (and does it for you). Undo as often as you like, or restart.
+- Each level counts the racks you've solved, how many without hints, and your fewest pours.
+
 ## How it's built
 
     core/src/
@@ -73,6 +88,9 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku and 
         dictionary.rs   dict.db: the word list, every word some letters make, definitions
         definitions.rs  reading dict.db's words and what a word means
         game.rs         a puzzle in play: the letters, the words, what's found
+      lab/
+        flasks.rs       the pour rule, dealing a rack, a solver (depth-first, on the heap)
+        game.rs         a rack in play: pours, undo, restart, hints that keep to a plan
       db.rs             SQLite: game in progress, results, puzzles dealt
       api/              what the app can call, one module per game
       ffi.rs            the C function Swift calls
@@ -85,6 +103,7 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku and 
       Games/Sudoku/     service (typed API), store (screen logic), views, and the photo
                         reader (PuzzleScanner: Vision finds the grid and reads the digits)
       Games/Anagram/    service, store, views, and the letter wheel
+      Games/Lab/        Mad Lab: service, store, views, the flask and the reagents
     Tests/              XCTest: the store against a fake, the real engine's contract
     tools/              icon, install-to-iPhone, simulator
 

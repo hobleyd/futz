@@ -106,4 +106,38 @@ final class EngineContractTests: XCTestCase {
         XCTAssertEqual(hit.result, .found)
         XCTAssertEqual(hit.game.words.first { $0.found }?.word, "act")
     }
+
+    func testAMadLabRack() async throws {
+        let lab = EngineLabService(engine: Engine(dataDir: dir))
+        let catalog = try await lab.catalog()
+        XCTAssertEqual(catalog.levels.map(\.level.colours), [4, 6, 8, 10, 12, 14])
+        XCTAssertFalse(catalog.inProgress)
+
+        let game = try await lab.newGame(level: "apprentice")
+        XCTAssertEqual(game.flasks.count, 6)
+        XCTAssertEqual(game.capacity, 4)
+        let current = try await lab.current()
+        XCTAssertEqual(current?.id, game.id)
+
+        var last = game
+        for _ in 0..<200 where !last.solved {
+            let hint = try await lab.hint()
+            XCTAssertEqual(hint.hint.kind, "pour")
+            let out = try await lab.pour(from: try XCTUnwrap(hint.hint.from), to: try XCTUnwrap(hint.hint.to))
+            XCTAssertGreaterThan(out.poured, 0)
+            last = out.game
+        }
+        XCTAssertTrue(last.solved)
+        XCTAssertTrue(last.complete.enumerated().allSatisfy { $1 || last.flasks[$0].isEmpty })
+        let after = try await lab.catalog()
+        XCTAssertEqual(after.levels.first?.solved, 1)
+        XCTAssertEqual(after.levels.first?.bestMoves, last.moves)
+
+        _ = try await lab.newGame(level: "chemist")
+        let undone = try await lab.undo()
+        XCTAssertEqual(undone.moves, 0)
+        try await lab.abandon()
+        let none = try await lab.current()
+        XCTAssertNil(none)
+    }
 }

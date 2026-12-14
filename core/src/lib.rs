@@ -1,6 +1,7 @@
 //! Engine for Futz, a collection of time-wasting games.
 //!
 //! - `anagram`: the word list, and puzzles of finding every word in some letters
+//! - `lab`: Mad Lab, sorting reagents into flasks by pouring
 //! - `sudoku`: the board, a brute-force solver, the human solving techniques,
 //!   grading by technique, generation, the puzzle bank and a game in play
 //! - `db`: saved games, results and what has been played
@@ -11,5 +12,6 @@ pub mod api;
 pub mod db;
 pub mod error;
 pub mod ffi;
+pub mod lab;
 pub mod rng;
 pub mod sudoku;

@@ -7,8 +7,10 @@
 //!
 //! - `sudoku`: `sudoku.*`
 //! - `anagram`: `anagram.*`
+//! - `lab`: `lab.*` (Mad Lab)
 
 mod anagram;
+mod lab;
 mod sudoku;
 #[cfg(test)]
 mod tests;
@@ -46,7 +48,7 @@ fn opt<T: for<'de> Deserialize<'de>>(args: &Value, key: &str) -> Option<T> {
 
 /// Each game's handler: `None` if the method isn't one of its own.
 type Handler = fn(&Core, &str, &Value) -> Option<Result<Value>>;
-const HANDLERS: &[Handler] = &[sudoku::handle, anagram::handle];
+const HANDLERS: &[Handler] = &[sudoku::handle, anagram::handle, lab::handle];
 
 impl Core {
     pub fn open(data_dir: impl Into<PathBuf>) -> Result<Core> {

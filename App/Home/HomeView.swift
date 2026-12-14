@@ -16,6 +16,8 @@ enum Route: Hashable {
     case sudokuRule(RuleInfo)
     case anagram
     case anagramGame
+    case lab
+    case labGame
 }
 
 /// A game on the home screen.
@@ -32,6 +34,7 @@ struct HomeView: View {
     @Bindable var navigator: Navigator
     let sudoku: SudokuStore
     let anagram: AnagramStore
+    let lab: LabStore
 
     private let games = [
         GameEntry(id: .sudoku, name: "Sudoku",
@@ -40,12 +43,16 @@ struct HomeView: View {
         GameEntry(id: .anagram, name: "Anagrams",
                   blurb: "Trace words round a wheel of letters until you've found every one in the Scrabble dictionary.",
                   systemImage: "circle.hexagonpath.fill", tint: .orange),
+        GameEntry(id: .lab, name: "Mad Lab",
+                  blurb: "Pour bubbling reagents between flasks until each holds just one. Mwahaha.",
+                  systemImage: "testtube.2", tint: .green),
     ]
 
     private func inProgress(_ route: Route) -> Bool {
         switch route {
         case .sudoku: sudoku.inProgress != nil
         case .anagram: anagram.inProgress != nil
+        case .lab: lab.inProgress != nil
         default: false
         }
     }
@@ -84,18 +91,23 @@ struct HomeView: View {
                     AnagramHomeView(store: anagram, navigator: navigator)
                 case .anagramGame:
                     AnagramGameView(store: anagram)
+                case .lab:
+                    LabHomeView(store: lab, navigator: navigator)
+                case .labGame:
+                    LabGameView(store: lab)
                 }
             }
             .task {
                 async let s: Void = sudoku.load()
                 async let a: Void = anagram.load()
-                _ = await (s, a)
+                async let l: Void = lab.load()
+                _ = await (s, a, l)
                 #if DEBUG
                 await debugLaunch()
                 #endif
             }
         }
-        .alert("Something went wrong", isPresented: Binding(get: { error != nil }, set: { if !$0 { sudoku.error = nil; anagram.error = nil } })) {
+        .alert("Something went wrong", isPresented: Binding(get: { error != nil }, set: { if !$0 { sudoku.error = nil; anagram.error = nil; lab.error = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(error ?? "")
@@ -103,7 +115,7 @@ struct HomeView: View {
     }
 
     private var error: String? {
-        sudoku.error ?? anagram.error
+        sudoku.error ?? anagram.error ?? lab.error
     }
 }
 
@@ -116,8 +128,22 @@ extension HomeView {
     /// id> opens that rule's page. FUTZ_DEBUG_ANAGRAM=<length or letters>
     /// starts an anagram puzzle that long or of those letters (=list opens its
     /// front page), and FUTZ_DEBUG_GUESS=<word,word…> then guesses them.
+    /// FUTZ_DEBUG_LAB=<level id> starts a Mad Lab rack (=list opens its front
+    /// page), and FUTZ_DEBUG_LAB_HINTS=<n> then follows that many hints.
     func debugLaunch() async {
         let env = ProcessInfo.processInfo.environment
+        if let level = env["FUTZ_DEBUG_LAB"] {
+            let started = level != "list" ? await lab.start(level: level) : false
+            navigator.path = started ? [.lab, .labGame] : [.lab]
+            for _ in 0..<(Int(env["FUTZ_DEBUG_LAB_HINTS"] ?? "") ?? 0) {
+                try? await Task.sleep(for: .milliseconds(900))
+                await lab.askHint()
+                guard let hint = lab.hint, let from = hint.from, let to = hint.to else { break }
+                await lab.tap(from)
+                await lab.tap(to)
+            }
+            return
+        }
         if let arg = env["FUTZ_DEBUG_ANAGRAM"] {
             let started = if let n = Int(arg) { await anagram.start(length: n) } else if arg != "list" { await anagram.enter(letters: arg) } else { false }
             navigator.path = started ? [.anagram, .anagramGame] : [.anagram]
