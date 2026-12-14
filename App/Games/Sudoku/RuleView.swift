@@ -14,19 +14,22 @@ struct RuleView: View {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(rule.tierName.uppercased())
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .font(Chalk.font(13, weight: .bold))
+                        .tracking(1.5)
+                        .foregroundStyle(Chalk.yellow)
                     Text(rule.summary)
-                        .font(.title3.weight(.semibold))
+                        .font(Chalk.font(21, weight: .bold))
+                        .foregroundStyle(Chalk.white)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
                 illustration
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("How it works").font(.headline)
+                    Text("How it works").font(Chalk.font(18, weight: .bold)).foregroundStyle(Chalk.yellow)
                     Text(rule.explanation)
-                        .font(.body)
+                        .font(Chalk.font(16))
+                        .foregroundStyle(Chalk.white.opacity(0.92))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -35,6 +38,12 @@ struct RuleView: View {
         }
         .navigationTitle(rule.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(rule.name).font(Chalk.font(18, weight: .bold)).foregroundStyle(Chalk.white)
+            }
+        }
+        .blackboardScreen()
         .task(id: rule.id) {
             do {
                 example = try await service.example(rule: rule.id)
@@ -54,7 +63,7 @@ struct RuleView: View {
                     .accessibilityValue(example.caption)
                 ExampleLegend(step: example.step)
                 Text(example.caption)
-                    .font(.callout)
+                    .font(Chalk.font(15, weight: .light))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityHidden(true)
@@ -111,8 +120,8 @@ private struct ExampleBoard: View {
                         .frame(width: unit, height: unit)
                         .offset(x: CGFloat(i % 9) * unit, y: CGFloat(i / 9) * unit)
                 }
-                GridLines(thick: false).stroke(Color.secondary.opacity(0.35), lineWidth: 0.5)
-                GridLines(thick: true).stroke(Color.primary.opacity(0.8), lineWidth: 2)
+                Color.clear.chalkStroke(ChalkGridLines(thick: false), color: Chalk.white.opacity(0.45), width: 0.6)
+                Color.clear.chalkStroke(ChalkGridLines(thick: true), width: 2.2)
             }
             .frame(width: side, height: side)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -126,12 +135,12 @@ private struct ExampleBoard: View {
             background(i, c)
             if let d = placed[i] {
                 Text("\(d)")
-                    .font(.system(size: unit * 0.6, weight: .bold, design: .rounded))
-                    .foregroundStyle(.green)
+                    .font(Chalk.font(unit * 0.62, weight: .bold))
+                    .foregroundStyle(Chalk.green)
             } else if c.value != 0 {
                 Text("\(c.value)")
-                    .font(.system(size: unit * 0.6, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.primary)
+                    .font(Chalk.font(unit * 0.62, weight: .bold))
+                    .foregroundStyle(Chalk.white)
             } else if !c.notes.isEmpty {
                 notes(i, c.notes, unit: unit)
             }
@@ -139,11 +148,11 @@ private struct ExampleBoard: View {
     }
 
     private func background(_ i: Int, _ c: SudokuCell) -> Color {
-        if pattern.contains(i) || placed[i] != nil { return Color.orange.opacity(0.3) }
-        if step.eliminations.contains(where: { $0[0] == i }) { return Color.red.opacity(0.12) }
-        if c.value != 0, step.digits.contains(c.value) { return Color.accentColor.opacity(0.22) }
-        if houseCells.contains(i) { return Color.accentColor.opacity(0.08) }
-        return Color(.systemBackground)
+        if pattern.contains(i) || placed[i] != nil { return Chalk.orange.opacity(0.3) }
+        if step.eliminations.contains(where: { $0[0] == i }) { return Chalk.red.opacity(0.14) }
+        if c.value != 0, step.digits.contains(c.value) { return Chalk.blue.opacity(0.22) }
+        if houseCells.contains(i) { return Chalk.white.opacity(0.08) }
+        return .clear
     }
 
     private func notes(_ i: Int, _ notes: [Int], unit: CGFloat) -> some View {
@@ -153,9 +162,9 @@ private struct ExampleBoard: View {
                 let isCrossed = crossed.contains([i, d])
                 let isKey = pattern.contains(i) && step.digits.contains(d)
                 Text("\(d)")
-                    .font(.system(size: third * 0.78, weight: isCrossed || isKey ? .bold : .regular, design: .rounded))
-                    .strikethrough(isCrossed, color: .red)
-                    .foregroundStyle(isCrossed ? Color.red : isKey ? Color.accentColor : Color.secondary)
+                    .font(Chalk.font(third * 0.78, weight: isCrossed || isKey ? .bold : .light))
+                    .strikethrough(isCrossed, color: Chalk.red)
+                    .foregroundStyle(isCrossed ? Chalk.red : isKey ? Chalk.yellow : Chalk.white.opacity(0.6))
                     .frame(width: third, height: third)
                     .offset(x: CGFloat((d - 1) % 3) * third, y: CGFloat((d - 1) / 3) * third)
             }
@@ -182,12 +191,12 @@ private struct ExampleLegend: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            item { RoundedRectangle(cornerRadius: 3).fill(Color.orange.opacity(0.3)) } text: { "The pattern" }
+            item { RoundedRectangle(cornerRadius: 3).fill(Chalk.orange.opacity(0.3)) } text: { "The pattern" }
             if !step.placements.isEmpty {
-                item { Text("4").font(.caption.bold()).foregroundStyle(.green) } text: { "Goes here" }
+                item { Text("4").font(Chalk.font(13, weight: .bold)).foregroundStyle(Chalk.green) } text: { "Goes here" }
             }
             if !step.eliminations.isEmpty {
-                item { Text("4").font(.caption.bold()).strikethrough(color: .red).foregroundStyle(.red) } text: { "Crossed off" }
+                item { Text("4").font(Chalk.font(13, weight: .bold)).strikethrough(color: Chalk.red).foregroundStyle(Chalk.red) } text: { "Crossed off" }
             }
         }
         .font(.caption)

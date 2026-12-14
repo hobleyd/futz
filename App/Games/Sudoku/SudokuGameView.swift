@@ -17,6 +17,7 @@ struct SudokuGameView: View {
                 ContentUnavailableView("No puzzle", systemImage: "square.grid.3x3")
             }
         }
+        .blackboardScreen()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) { header }
@@ -59,7 +60,8 @@ struct SudokuGameView: View {
                     Task { await store.digit(d) }
                 }
                 .padding(.horizontal, 8)
-                .padding(.bottom, 8)
+                ChalkTray()
+                    .padding(.bottom, 4)
             }
         }
         .animation(.snappy(duration: 0.2), value: store.hintLevel)
@@ -68,7 +70,8 @@ struct SudokuGameView: View {
     private var header: some View {
         VStack(spacing: 0) {
             Text(store.game?.technique?.name ?? "Beyond the rules")
-                .font(.headline)
+                .font(Chalk.font(18, weight: .bold))
+                .foregroundStyle(Chalk.white)
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 HStack(spacing: 6) {
                     Text(formatDuration(store.elapsed(at: context.date)))
@@ -76,8 +79,8 @@ struct SudokuGameView: View {
                         Text("· \(hints) hint\(hints == 1 ? "" : "s")")
                     }
                 }
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .font(Chalk.font(13, weight: .light).monospacedDigit())
+                .foregroundStyle(Chalk.white.opacity(0.7))
             }
         }
     }
@@ -142,10 +145,10 @@ private struct ControlButton: View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Image(systemName: systemImage).font(.title2)
-                Text(title).font(.caption2)
+                Text(title).font(Chalk.font(12))
             }
             .frame(maxWidth: .infinity)
-            .foregroundStyle(highlighted ? Color.accentColor : Color.primary)
+            .foregroundStyle(highlighted ? Chalk.yellow : Chalk.white)
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -162,40 +165,45 @@ struct HintCard: View {
     var onClose: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Image(systemName: icon).foregroundStyle(tint)
-                Text(hint.title).font(.headline)
-                Spacer()
-                Button(action: onClose) {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+        StickyNote(color: isMistake ? Chalk.pinkNote : Chalk.note, tilt: isMistake ? 1 : -1.2) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Image(systemName: icon)
+                    Text(hint.title).font(Chalk.pen(19, bold: true))
+                    Spacer()
+                    Button(action: onClose) {
+                        Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(Chalk.ink.opacity(0.6))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close hint")
+                }
+                Text(hint.message).font(Chalk.pen(16))
+                if level >= 2, !hint.location.isEmpty {
+                    Label(hint.location, systemImage: "scope").font(Chalk.pen(16, bold: true))
+                }
+                if level >= 3, let digits = hint.digitsText {
+                    Label(digits, systemImage: "number").font(Chalk.pen(16, bold: true))
+                }
+                HStack(spacing: 16) {
+                    if level < hint.levels {
+                        Button(level == 1 ? "Where?" : "Which digit?", action: onMore)
+                            .font(Chalk.pen(16, bold: true))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 3)
+                            .overlay(Capsule().stroke(Chalk.ink.opacity(0.7), lineWidth: 1.2))
+                    }
+                    if hint.technique != nil {
+                        Button("How it works", action: onRule)
+                            .font(Chalk.pen(16))
+                            .underline()
+                    }
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Close hint")
             }
-            Text(hint.message).font(.subheadline)
-            if level >= 2, !hint.location.isEmpty {
-                Label(hint.location, systemImage: "scope").font(.subheadline.weight(.medium))
-            }
-            if level >= 3, let digits = hint.digitsText {
-                Label(digits, systemImage: "number").font(.subheadline.weight(.medium))
-            }
-            HStack {
-                if level < hint.levels {
-                    Button(level == 1 ? "Where?" : "Which digit?", action: onMore)
-                        .buttonStyle(.bordered)
-                }
-                if hint.technique != nil {
-                    Button("How it works", action: onRule)
-                        .buttonStyle(.borderless)
-                }
-            }
-            .font(.subheadline)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
     }
+
+    private var isMistake: Bool { hint.kind == "mistake" || hint.kind == "wrong_note" }
 
     private var icon: String {
         switch hint.kind {
@@ -205,9 +213,6 @@ struct HintCard: View {
         }
     }
 
-    private var tint: Color {
-        hint.kind == "mistake" || hint.kind == "wrong_note" ? .red : .orange
-    }
 }
 
 private struct SolvedCard: View {
@@ -217,26 +222,41 @@ private struct SolvedCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Solved", systemImage: "checkmark.seal.fill")
-                .font(.title2.bold())
-                .foregroundStyle(.green)
+            HStack(alignment: .firstTextBaseline) {
+                Text("Q.E.D.")
+                    .font(Chalk.font(40, weight: .bold))
+                    .foregroundStyle(Chalk.yellow)
+                    .overlay(alignment: .bottom) {
+                        // Underlined twice, with feeling.
+                        Path { p in
+                            p.move(to: CGPoint(x: 0, y: 2)); p.addQuadCurve(to: CGPoint(x: 120, y: 0), control: CGPoint(x: 60, y: 6))
+                            p.move(to: CGPoint(x: 6, y: 8)); p.addQuadCurve(to: CGPoint(x: 112, y: 7), control: CGPoint(x: 60, y: 12))
+                        }
+                        .stroke(Chalk.yellow.opacity(0.8), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .frame(width: 120, height: 12)
+                        .offset(y: 10)
+                    }
+                Text("∎").font(Chalk.font(30)).foregroundStyle(Chalk.white)
+            }
+            .accessibilityLabel("Solved")
             Text("\(formatDuration(game.elapsed)) · \(game.hints == 0 ? "no hints" : "\(game.hints) hint\(game.hints == 1 ? "" : "s")")")
-                .font(.subheadline.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .font(Chalk.font(16).monospacedDigit())
+                .foregroundStyle(Chalk.white.opacity(0.8))
+                .padding(.top, 6)
             if !game.uses.isEmpty {
-                Text("Rules this puzzle needed").font(.subheadline.weight(.semibold))
+                Text("Rules this proof needed").font(Chalk.font(15, weight: .bold)).foregroundStyle(Chalk.blue)
                 FlowUses(uses: game.uses)
             }
             HStack {
                 if let onAnother, let rule = game.technique {
-                    Button("Another \(rule.name)", action: onAnother).buttonStyle(.borderedProminent)
+                    Button("Another \(rule.name)", action: onAnother).buttonStyle(ChalkButtonStyle())
                 }
-                Button("Done", action: onDone).buttonStyle(.bordered)
+                Button("Done", action: onDone).buttonStyle(ChalkButtonStyle(prominent: false))
             }
+            .padding(.top, 4)
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.green.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
     }
 }
 
@@ -246,8 +266,8 @@ struct FlowUses: View {
 
     var body: some View {
         Text(uses.map { "\($0.technique.name) ×\($0.count)" }.joined(separator: "  ·  "))
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+            .font(Chalk.font(14, weight: .light))
+            .foregroundStyle(Chalk.white.opacity(0.75))
             .fixedSize(horizontal: false, vertical: true)
     }
 }

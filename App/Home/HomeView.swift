@@ -40,7 +40,7 @@ struct HomeView: View {
     private let games = [
         GameEntry(id: .sudoku, name: "Sudoku",
                   blurb: "Puzzles sorted by the rules they need, and hints that name the rule, not the answer.",
-                  systemImage: "square.grid.3x3.fill", tint: .indigo),
+                  systemImage: "x.squareroot", tint: Color(red: 0.16, green: 0.30, blue: 0.26)),
         GameEntry(id: .anagram, name: "Anagrams",
                   blurb: "A quiet hour in the reading room: trace words round a wheel of letters until every one is shelved.",
                   systemImage: "books.vertical.fill", tint: .brown),

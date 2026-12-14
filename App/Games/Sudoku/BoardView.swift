@@ -28,8 +28,8 @@ struct BoardView: View {
                         .accessibilityLabel(label(i))
                         .accessibilityAddTraits(selected == i ? [.isButton, .isSelected] : .isButton)
                 }
-                GridLines(thick: false).stroke(Color.secondary.opacity(0.35), lineWidth: 0.5)
-                GridLines(thick: true).stroke(Color.primary.opacity(0.8), lineWidth: 2)
+                Color.clear.chalkStroke(ChalkGridLines(thick: false), color: Chalk.white.opacity(0.45), width: 0.6)
+                Color.clear.chalkStroke(ChalkGridLines(thick: true), width: 2.2)
             }
             .frame(width: side, height: side)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -38,11 +38,11 @@ struct BoardView: View {
     }
 
     private func background(_ i: Int) -> Color {
-        if selected == i { return Color.accentColor.opacity(0.38) }
-        if hintCells.contains(i) { return Color.orange.opacity(0.28) }
-        if let d = focusDigit, cells.indices.contains(i), cells[i].value == d { return Color.accentColor.opacity(0.2) }
-        if let s = selected, sees(s, i) { return Color.secondary.opacity(0.1) }
-        return Color(.systemBackground)
+        if selected == i { return Chalk.yellow.opacity(0.3) }
+        if hintCells.contains(i) { return Chalk.orange.opacity(0.3) }
+        if let d = focusDigit, cells.indices.contains(i), cells[i].value == d { return Chalk.blue.opacity(0.2) }
+        if let s = selected, sees(s, i) { return Chalk.white.opacity(0.07) }
+        return .clear
     }
 
     private func sees(_ a: Int, _ b: Int) -> Bool {
@@ -69,9 +69,10 @@ private struct CellView: View {
         ZStack {
             background
             if cell.value != 0 {
+                // Givens in white chalk; yours in blue.
                 Text("\(cell.value)")
-                    .font(.system(size: unit * 0.6, weight: cell.given ? .semibold : .regular, design: .rounded))
-                    .foregroundStyle(cell.conflict ? Color.red : cell.given ? Color.primary : Color.accentColor)
+                    .font(Chalk.font(unit * 0.62, weight: cell.given ? .bold : .regular))
+                    .foregroundStyle(cell.conflict ? Chalk.red : cell.given ? Chalk.white : Chalk.blue)
             } else if !cell.notes.isEmpty {
                 notes
             }
@@ -83,8 +84,8 @@ private struct CellView: View {
         return ZStack(alignment: .topLeading) {
             ForEach(cell.notes, id: \.self) { d in
                 Text("\(d)")
-                    .font(.system(size: third * 0.72, weight: d == focusDigit ? .bold : .regular, design: .rounded))
-                    .foregroundStyle(d == focusDigit ? Color.accentColor : Color.secondary)
+                    .font(Chalk.font(third * 0.74, weight: d == focusDigit ? .bold : .light))
+                    .foregroundStyle(d == focusDigit ? Chalk.yellow : Chalk.white.opacity(0.6))
                     .frame(width: third, height: third)
                     .offset(x: CGFloat((d - 1) % 3) * third, y: CGFloat((d - 1) / 3) * third)
             }
@@ -130,11 +131,12 @@ struct NumberPad: View {
                 } label: {
                     VStack(spacing: 2) {
                         Text("\(d)")
-                            .font(.system(size: notesMode ? 22 : 28, weight: notesMode ? .regular : .medium, design: .rounded))
+                            .font(Chalk.font(notesMode ? 21 : 28, weight: notesMode ? .light : .bold))
+                            .foregroundStyle(notesMode ? Chalk.yellow : Chalk.white)
                         if let left {
                             Text(left > 0 ? "\(left)" : "✓")
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .font(Chalk.font(11, weight: .light))
+                                .foregroundStyle(Chalk.white.opacity(0.6))
                         }
                     }
                     .frame(maxWidth: .infinity, minHeight: 58)
@@ -149,12 +151,14 @@ struct NumberPad: View {
     }
 }
 
-/// A number pad key: pressed, it shrinks a little and its background darkens.
+/// A number pad key, chalked on the board: pressed, it shrinks a little and
+/// brightens, as if rubbed.
 private struct PadKeyStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .contentShape(RoundedRectangle(cornerRadius: 10))
-            .background(Color.secondary.opacity(configuration.isPressed ? 0.3 : 0.12), in: RoundedRectangle(cornerRadius: 10))
+            .background(Chalk.white.opacity(configuration.isPressed ? 0.22 : 0.07), in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Chalk.white.opacity(0.28), lineWidth: 1))
             .scaleEffect(configuration.isPressed ? 0.9 : 1)
             .animation(.spring(duration: 0.18, bounce: 0.35), value: configuration.isPressed)
     }

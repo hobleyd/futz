@@ -9,6 +9,20 @@ struct SudokuHomeView: View {
 
     var body: some View {
         List {
+            Section {
+                VStack(spacing: 4) {
+                    Text("x² − 45x + ∑ = ?")
+                        .font(Chalk.font(28, weight: .bold))
+                        .foregroundStyle(Chalk.white)
+                        .accessibilityHidden(true)
+                    Text("Think it through. Wild hair optional.")
+                        .font(Chalk.font(16, weight: .light))
+                        .foregroundStyle(Chalk.yellow)
+                }
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
+            }
+
             if let game = store.inProgress {
                 Section {
                     Button {
@@ -16,25 +30,29 @@ struct SudokuHomeView: View {
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Continue").font(.headline)
+                                Text("Back to the blackboard").font(Chalk.font(18, weight: .bold)).foregroundStyle(Chalk.yellow)
                                 Text("\(game.technique?.name ?? "Your puzzle") · \(formatDuration(store.elapsed()))")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                                    .font(Chalk.font(14, weight: .light))
+                                    .foregroundStyle(Chalk.white.opacity(0.75))
                             }
                             Spacer()
                             Image(systemName: "play.circle.fill").font(.title).foregroundStyle(.tint)
                         }
                     }
                     .buttonStyle(.plain)
+                    .listRowBackground(Chalk.yellow.opacity(0.1))
                 }
             }
 
             Section {
                 NavigationLink(value: Route.sudokuEnter) {
-                    Label("Enter, paste or scan a puzzle", systemImage: "square.and.pencil")
+                    Label("Bring your own problem", systemImage: "square.and.pencil")
+                        .font(Chalk.font(17))
                 }
+                .listRowBackground(Chalk.white.opacity(0.06))
             } footer: {
-                Text("From a newspaper or a book: Futz works out which rules it needs, and hints the same way.")
+                Text("Type, paste or scan one from a newspaper or a book. Futz works out which rules it needs, and hints the same way.")
+                    .font(Chalk.font(13, weight: .light))
             }
 
             if let catalog = store.catalog {
@@ -50,9 +68,12 @@ struct SudokuHomeView: View {
                             }
                         }
                     } header: {
-                        Text(tier.name)
+                        Text("§\(tierNumber(tier, in: catalog))  \(tier.name)")
+                            .font(Chalk.font(17, weight: .bold))
+                            .foregroundStyle(Chalk.yellow)
+                            .textCase(nil)
                     } footer: {
-                        Text(tier.blurb)
+                        Text(tier.blurb).font(Chalk.font(13, weight: .light))
                     }
                 }
             } else {
@@ -60,6 +81,14 @@ struct SudokuHomeView: View {
             }
         }
         .navigationTitle("Sudoku")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text("Sudoku").font(Chalk.font(20, weight: .bold)).foregroundStyle(Chalk.white)
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .blackboardScreen()
         .disabled(store.busy)
         .overlay { if store.busy { ProgressView().controlSize(.large) } }
         .task { await store.load() }
@@ -69,6 +98,10 @@ struct SudokuHomeView: View {
         } message: { _ in
             Text("The puzzle you're part-way through will be lost.")
         }
+    }
+
+    private func tierNumber(_ tier: SudokuCatalog.Tier, in catalog: SudokuCatalog) -> Int {
+        (catalog.tiers.firstIndex { $0.id == tier.id } ?? 0) + 1
     }
 
     private func start(_ rule: SudokuCatalog.Rule) {
@@ -89,15 +122,15 @@ private struct RuleRow: View {
         HStack(spacing: 12) {
             Button(action: onPlay) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(rule.technique.name).font(.body.weight(.medium))
+                    Text(rule.technique.name).font(Chalk.font(17, weight: .bold)).foregroundStyle(Chalk.white)
                     Text(rule.technique.summary)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .font(Chalk.font(13, weight: .light))
+                        .foregroundStyle(Chalk.white.opacity(0.7))
                         .fixedSize(horizontal: false, vertical: true)
                     if rule.solved > 0 {
                         Text(stats)
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.tint)
+                            .font(Chalk.font(12).monospacedDigit())
+                            .foregroundStyle(Chalk.blue)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -112,6 +145,7 @@ private struct RuleRow: View {
             .buttonStyle(.borderless)
             .accessibilityLabel("About \(rule.technique.name)")
         }
+        .listRowBackground(Chalk.white.opacity(0.06))
     }
 
     private var stats: String {

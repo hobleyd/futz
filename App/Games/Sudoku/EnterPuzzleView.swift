@@ -73,6 +73,7 @@ struct EnterPuzzleView: View {
         }
         .navigationTitle("Your Puzzle")
         .navigationBarTitleDisplayMode(.inline)
+        .blackboardScreen()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Grade") { Task { await runGrade() } }
@@ -124,10 +125,10 @@ struct EnterPuzzleView: View {
         } else if let grade {
             VStack(alignment: .leading, spacing: 8) {
                 if let rule = grade.technique {
-                    Text("Needs \(rule.name)").font(.title3.bold())
+                    Text("Needs \(rule.name)").font(Chalk.font(22, weight: .bold)).foregroundStyle(Chalk.yellow)
                     Text("\(rule.tierName) · \(grade.clues) clues").font(.subheadline).foregroundStyle(.secondary)
                 } else {
-                    Text("Beyond these rules").font(.title3.bold())
+                    Text("Beyond these rules").font(Chalk.font(22, weight: .bold)).foregroundStyle(Chalk.yellow)
                     Text("The rules get part of the way; the rest takes longer chains of reasoning or trial and error.")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -137,7 +138,7 @@ struct EnterPuzzleView: View {
                 Button("Play It") {
                     if store.inProgress != nil { confirmReplace = true } else { Task { await play() } }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(ChalkButtonStyle())
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } else if let scan {
