@@ -2,7 +2,8 @@
 //!
 //! A definition is either a meaning or a pointer to another word: its
 //! `type_id` says how it relates ("plural of", "past tense of", …) and its
-//! text is that word. Pointers are followed, a few deep, to the meanings.
+//! text is that word. Pointers are followed, a few deep, to the meanings, and
+//! so are the cross-references in a meaning ("See Voodoo.", "See under Index").
 
 use crate::error::{Error, Result};
 use rusqlite::{params_from_iter, Connection, OpenFlags, OptionalExtension};
@@ -70,6 +71,37 @@ fn split_note(text: &str) -> (String, Option<String>) {
     }
 }
 
+/// The words a meaning refers you to: "See Voodoo." → voodoo. In "See
+/// Burying beetle, under Bury" it's the word after "under"; otherwise the
+/// first, past "the" and ordinals ("See 1st Warble"). Only "See" with a
+/// capital counts ("someone who goes to see movies" isn't one).
+pub fn see_also(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (i, _) in text.match_indices("See ") {
+        if text[..i].chars().next_back().is_some_and(char::is_alphanumeric) {
+            continue;
+        }
+        let rest = &text[i + 4..];
+        let clause = rest.split(['.', ';', '[']).next().unwrap_or("");
+        let words: Vec<&str> = clause.split(|c: char| !c.is_alphanumeric() && c != '\'' && c != '-').filter(|w| !w.is_empty()).collect();
+        let target = match words.iter().rposition(|w| *w == "under") {
+            Some(u) => words.get(u + 1),
+            None => words.iter().find(|w| {
+                let lower = w.to_lowercase();
+                lower != "the" && lower != "note" && !w.starts_with(|c: char| c.is_ascii_digit())
+            }),
+        };
+        // "Ha-ha" is "haha" in a word list.
+        let word = target.map(|w| w.replace('-', "").to_lowercase());
+        if let Some(word) = word.filter(|w| !w.is_empty() && w.chars().all(|c| c.is_ascii_lowercase())) {
+            if !out.contains(&word) {
+                out.push(word);
+            }
+        }
+    }
+    out
+}
+
 impl Definitions {
     /// Opens `dict.db` read-only. It's never written, so SQLite needn't lock it.
     pub fn open(path: &Path) -> Result<Definitions> {
@@ -105,6 +137,7 @@ impl Definitions {
             .query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, Option<String>>(2)?.unwrap_or_default())))?
             .collect::<std::result::Result<_, _>>()?;
         let examples = self.examples(rows.iter().map(|r| r.0))?;
+        let mut see: Vec<String> = Vec::new();
 
         for (def_id, type_id, text) in rows {
             let text = text.trim();
@@ -129,7 +162,19 @@ impl Definitions {
                 out.senses.push(Sense { text: format!("{} {text}", relation.to_lowercase()), examples: Vec::new() });
                 continue;
             }
+            see.extend(see_also(text));
             out.senses.push(Sense { text: text.to_string(), examples: examples.get(&def_id).cloned().unwrap_or_default() });
+        }
+
+        // "See …" in the meanings: that word's definition, after them.
+        for target in see {
+            if target == word || out.links.iter().any(|l| l.definition.word == target) || depth + 1 >= MAX_DEPTH {
+                continue;
+            }
+            let definition = self.define_at(&target, depth + 1)?;
+            if !definition.senses.is_empty() || !definition.links.is_empty() {
+                out.links.push(Link { relation: "See".to_string(), note: None, definition });
+            }
         }
         Ok(out)
     }

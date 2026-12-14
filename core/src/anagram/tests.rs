@@ -141,4 +141,27 @@ mod definitions {
         let d = dictionary().define("qqqq").unwrap();
         assert!(d.senses.is_empty() && d.links.is_empty());
     }
+
+    #[test]
+    fn see_also_finds_the_word_referred_to() {
+        use crate::anagram::definitions::see_also;
+        assert_eq!(see_also(" See Voodoo."), ["voodoo"]);
+        assert_eq!(see_also("Food. [Obs.] See Cates."), ["cates"]);
+        assert_eq!(see_also(" See Astrofel. [Obs.]"), ["astrofel"]);
+        assert_eq!(see_also(" See 1st Warble, 1 (b)."), ["warble"]);
+        assert_eq!(see_also("See Burying beetle, under Bury, v. t."), ["bury"]);
+        assert_eq!(see_also("by carding it. See the Note under Card, v. t."), ["card"]);
+        assert_eq!(see_also("A cayman. See Yacare. Also see Alligator."), ["yacare"]);
+        assert_eq!(see_also("someone who goes to see movies"), Vec::<String>::new());
+        assert_eq!(see_also("Overseen. See Rhizopoda; also Mica."), ["rhizopoda"]);
+        assert_eq!(see_also(" A sunk fence. See Ha-ha. Mason."), ["haha"]);
+    }
+
+    #[test]
+    fn a_see_reference_shows_that_words_definition() {
+        let d = dictionary().define("subpena").unwrap();
+        let see = d.links.iter().find(|l| l.relation == "See").expect("a See link");
+        assert_eq!(see.definition.word, "subpoena");
+        assert!(!see.definition.senses.is_empty());
+    }
 }

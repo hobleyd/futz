@@ -14,6 +14,12 @@ cd "$(dirname "$0")/.."
 host=${1:-ishtar.sharpblue.com.au}
 
 mkdir -p core/words
-scp -q "$host:Source/dictws/db/dict.db" core/words/dict.db.part
+# Copy a snapshot SQLite takes, not the file itself: a copy taken while
+# something's writing to dict.db can come out corrupt.
+snapshot=$(ssh "$host" 'f=$(mktemp /tmp/dict.XXXXXX.db) && sqlite3 ~/Source/dictws/db/dict.db ".backup $f" && echo $f')
+trap 'ssh "$host" rm -f "$snapshot"' EXIT
+scp -q "$host:$snapshot" core/words/dict.db.part
+check=$(sqlite3 core/words/dict.db.part 'PRAGMA integrity_check')
+[ "$check" = ok ] || { echo "The copy of dict.db is damaged: $check" >&2; exit 1; }
 mv core/words/dict.db.part core/words/dict.db
 echo "core/words/dict.db: $(sqlite3 core/words/dict.db 'SELECT count(*) FROM words') words."
