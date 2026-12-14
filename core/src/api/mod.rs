@@ -1,0 +1,72 @@
+//! What the app can ask of the engine. Every call is `method` + JSON
+//! arguments → JSON result, so the Swift side needs only one C function (see
+//! `ffi.rs`). Calls block; the app makes them off the main thread.
+//!
+//! Each game has its own module with a `handle` function that answers the
+//! methods it owns (prefixed with the game's name) and passes on the rest:
+//!
+//! - `sudoku`: `sudoku.*`
+
+mod sudoku;
+#[cfg(test)]
+mod tests;
+
+use crate::db::Db;
+use crate::error::{Error, Result};
+use crate::rng::Rng;
+use serde::Deserialize;
+use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard};
+
+pub struct Core {
+    #[allow(dead_code)]
+    data_dir: PathBuf,
+    db: Mutex<Db>,
+    rng: Mutex<Rng>,
+    /// Game calls change one saved game, so they run one at a time.
+    play: Mutex<()>,
+}
+
+/// A required argument.
+fn arg<T: for<'de> Deserialize<'de>>(args: &Value, key: &str) -> Result<T> {
+    serde_json::from_value(args.get(key).cloned().unwrap_or(Value::Null))
+        .map_err(|_| Error::new(format!("missing or bad argument `{key}`")))
+}
+
+/// An optional argument.
+fn opt<T: for<'de> Deserialize<'de>>(args: &Value, key: &str) -> Option<T> {
+    args.get(key).cloned().and_then(|v| serde_json::from_value(v).ok())
+}
+
+/// Each game's handler: `None` if the method isn't one of its own.
+type Handler = fn(&Core, &str, &Value) -> Option<Result<Value>>;
+const HANDLERS: &[Handler] = &[sudoku::handle];
+
+impl Core {
+    pub fn open(data_dir: impl Into<PathBuf>) -> Result<Core> {
+        let data_dir = data_dir.into();
+        std::fs::create_dir_all(&data_dir)?;
+        let db = Db::open(&data_dir.join("futz.db"))?;
+        Ok(Core::with_db(data_dir, db, Rng::from_entropy()))
+    }
+
+    pub fn with_db(data_dir: PathBuf, db: Db, rng: Rng) -> Core {
+        Core { data_dir, db: Mutex::new(db), rng: Mutex::new(rng), play: Mutex::new(()) }
+    }
+
+    pub fn call(&self, method: &str, args: &Value) -> Result<Value> {
+        HANDLERS
+            .iter()
+            .find_map(|handle| handle(self, method, args))
+            .unwrap_or_else(|| Err(Error::new(format!("unknown method {method}"))))
+    }
+
+    fn db(&self) -> MutexGuard<'_, Db> {
+        self.db.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn rng(&self) -> MutexGuard<'_, Rng> {
+        self.rng.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}

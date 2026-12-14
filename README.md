@@ -1,0 +1,146 @@
+# Futz
+
+An iPhone app of the time-wasting games I like to play, done better. The first is Sudoku.
+
+## Sudoku
+
+- **Puzzles sorted by the rule they need.** Futz solves every puzzle the way a person does,
+  always reaching for the easiest rule that makes progress, and files it under the hardest rule
+  it had to use. Pick a rule (say, X-Wing) and you get a puzzle that can't be finished without
+  it. There are 19 rules in six tiers:
+
+  | Tier | Rules |
+  |---|---|
+  | Singles | Full House, Naked Single, Hidden Single |
+  | Intersections | Pointing, Claiming |
+  | Pairs & triples | Naked Pair, Hidden Pair, Naked Triple, Hidden Triple |
+  | Single-digit patterns | X-Wing, Skyscraper, Two-String Kite |
+  | Wings | XY-Wing, XYZ-Wing |
+  | Expert | Swordfish, Unique Rectangle, Naked Quad, Hidden Quad, Jellyfish |
+
+- **Hints name the rule, never the answer.** The hint button says which rule makes progress
+  from where you are, e.g. "Next rule: Hidden Single". Ask again and it shows where to look (a
+  row, column, box or the cells of the pattern). A third time, it shows which digits the pattern
+  is about. It never fills a cell. (For a Full House or Naked Single, the digit plus the cell
+  would be the answer, so it stops at where.) "How it works" explains the rule.
+- **Hints use what you know.** Your pencil marks count. If you've crossed off candidates, the
+  hint starts from there, so it won't send you back to a Pointing you've already done. If a digit
+  you entered is wrong, or a note leaves out the digit a cell needs, the hint says so first and
+  can show where.
+- **Your own puzzles.** Type or paste one in from a newspaper or a book. Futz checks it has
+  exactly one solution and tells you which rules it needs ("Needs Swordfish · Hidden Single ×31 ·
+  Pointing ×4 · …"), then you can play it with the same hints. Puzzles beyond these rules say so.
+- **The rest.** Pencil marks, "Fill In All Notes", undo, restart (also undoable), placing a digit crosses it off
+  its peers' notes, clashing digits turn red, the selected digit lights up everywhere, a count
+  of each digit left, and a clock that only runs while you're playing. The game in progress is
+  saved after every move. Each rule keeps how many you've solved, how many without hints, and
+  your best time.
+
+## How it's built
+
+    core/src/
+      sudoku/
+        board.rs        digits plus each empty cell's candidates
+        solver.rs       brute force: the solution, and checking it's the only one
+        technique.rs    the 19 rules: names, tiers, explanations; a Step
+        techniques.rs   a finder for each rule
+        grade.rs        solve simplest-rule-first; category = hardest rule used
+        generate.rs     random grid, dig out symmetric pairs while unique
+        bank.rs         the graded puzzle bank (bank/sudoku.txt)
+        game.rs         a puzzle in play: entries, notes, undo, hints
+      db.rs             SQLite: game in progress, results, puzzles dealt
+      api/              what the app can call, one module per game
+      ffi.rs            the C function Swift calls
+    core/bank/sudoku.txt   ~60 puzzles per rule, made by examples/build_bank.rs
+    App/
+      Core/             Engine (the FFI)
+      Home/             the list of games, navigation
+      Games/Sudoku/     service (typed API), store (screen logic), views
+    Tests/              XCTest: the store against a fake, the real engine's contract
+    tools/              icon, install-to-iPhone, simulator
+
+As in veyra, the Swift app links the engine as a static library and talks to it through a
+single C function (`fz_call(method, json)`, see `core/include/futz_core.h` and `core/src/api/`).
+All game logic lives in Rust. The Swift side shows what the engine reports after each move.
+Each game has a typed service protocol (`SudokuService`), so the store and screens can be tested
+against a fake.
+
+Tests run at three levels:
+- `cargo test` covers the engine. At every position along 150 generated solves, every rule's
+  finder is checked never to place a wrong digit or cross off a right one. Each rule is also
+  tested on a hand-built board. Every bank puzzle is re-graded. Puzzles are played start to
+  finish by following only the hints, which must take exactly the rule they were graded with.
+- XCTest covers the store: input, notes mode, hint levels and the clock.
+- A contract test drives the real engine through the typed Swift service.
+
+### The puzzle bank
+
+Puzzles needing the rarer rules can take millions of attempts to find, so they're made ahead of
+time and shipped in `core/bank/sudoku.txt`:
+
+    cd core && cargo run --release --example build_bank -- <minutes> <per rule> <seed>
+
+The builder keeps what the bank already has and tops each rule up to the limit, so run it
+again with a new seed to fill a rare rule. Once every bank puzzle for a rule has been dealt, the
+app tries to make a fresh one on the phone for a few seconds. If it can't, it deals a bank
+puzzle again.
+
+### Adding a game
+
+Add `core/src/<game>/` and `core/src/api/<game>.rs` (methods prefixed `<game>.`, added to
+`HANDLERS`), then `App/Games/<Game>/` with a service, a store and views. Finally, add an entry
+and routes in `App/Home/HomeView.swift`.
+
+## Building
+
+You need Rust (via rustup) with the iOS targets, Xcode 27 or later, and XcodeGen:
+
+    rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+    brew install xcodegen
+    xcodegen generate
+    open Futz.xcodeproj
+
+Xcode builds the engine itself in a build phase (`scripts/build-rust.sh`).
+
+    cd core && cargo test        # the engine's tests (Rust)
+    xcodebuild test -project Futz.xcodeproj -scheme Futz \
+      -destination 'platform=iOS Simulator,name=iPhone 18 Pro'   # the app's tests (Swift)
+
+To run it:
+
+    tools/sim.sh                          # in the simulator
+    tools/ios-device.sh                   # on the one paired iPhone
+    tools/ios-device.sh "<name or UDID>"
+
+`ios-device.sh` installs with `xcrun devicectl`, which installs over the existing app and keeps
+its data. Never uninstall Futz to reinstall it: that deletes your game in progress and stats.
+
+## Releases
+
+Every push to `main` runs `.github/workflows/release.yml`. It tests the engine, builds the app,
+runs the Swift tests, and uploads a signed build to TestFlight. Pull requests run the tests and
+the build only. The build number is the workflow run number. The upload needs these repository
+secrets, the same ones veyra uses:
+
+| Secret | Contents |
+|---|---|
+| `IOS_DIST_CERT_P12` | Apple Distribution certificate and key, as base64 of the `.p12` |
+| `IOS_DIST_CERT_PASSWORD` | Password of that `.p12` |
+| `IOS_PROVISIONING_PROFILE_B64` | App Store profile named `Futz App Store` for `au.com.sharpblue.futz`, base64 |
+| `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` | App Store Connect API key used for the upload |
+
+Push them from `../ansible` like the other apps. Add `hobleyd/futz` with
+`credentials: [distribution, asc_key]` to `roles/apple_signing/defaults/main.yml`, then run
+`scripts/add_provisioning_profile.sh <profile> --repo hobleyd/futz --secret IOS_PROVISIONING_PROFILE_B64`.
+The upload also needs an App ID and an app record for `au.com.sharpblue.futz` in App Store
+Connect.
+
+## Known limits
+
+- **Grading is simplest-rule-first.** A puzzle filed under X-Wing used an X-Wing when nothing
+  easier worked. Another solving order might avoid it, as with every rule-based grader.
+- **Unique Rectangle assumes one solution.** That holds for every puzzle Futz deals and every
+  puzzle it accepts, since it checks typed-in puzzles first.
+- **Beyond the rules.** Puzzles that need chains (X-Chains, AICs, forcing nets) aren't dealt.
+  Typed-in ones can be played, but once the rules run out the hint says no rule here gets
+  further.

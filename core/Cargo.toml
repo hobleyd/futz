@@ -1,0 +1,25 @@
+[package]
+name = "futz-core"
+version = "0.1.0"
+edition = "2021"
+description = "Engine for Futz, a collection of time-wasting games: Sudoku solving, grading by technique, generation and hints."
+
+[lib]
+name = "futz_core"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+getrandom = "0.3"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = "debuginfo"
+
+# The tests grade every puzzle in the bank, which is slow unoptimised.
+[profile.test]
+opt-level = 2

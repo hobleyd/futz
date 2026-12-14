@@ -1,0 +1,102 @@
+//! The phone's saved state, in SQLite: the game in progress for each kind of
+//! game, finished results (for stats), and which puzzles have been dealt so a
+//! new game doesn't repeat one.
+
+use crate::error::Result;
+use rusqlite::{params, Connection, OptionalExtension};
+use std::path::Path;
+
+pub struct Db {
+    conn: Connection,
+}
+
+/// Each migration takes the schema from version `i` to `i + 1`.
+const MIGRATIONS: &[&str] = &["
+    CREATE TABLE saves (game TEXT PRIMARY KEY, state TEXT NOT NULL);
+    CREATE TABLE results (
+        id INTEGER PRIMARY KEY,
+        game TEXT NOT NULL,
+        puzzle TEXT NOT NULL,
+        category TEXT,
+        seconds REAL NOT NULL,
+        hints INTEGER NOT NULL,
+        finished_at INTEGER NOT NULL
+    );
+    CREATE INDEX results_category ON results (game, category);
+    CREATE TABLE dealt (game TEXT NOT NULL, puzzle TEXT NOT NULL, PRIMARY KEY (game, puzzle));
+"];
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Stats {
+    pub solved: u32,
+    pub best_seconds: Option<f64>,
+    /// Solved without a hint.
+    pub clean: u32,
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+impl Db {
+    pub fn open(path: &Path) -> Result<Db> {
+        Self::init(Connection::open(path)?)
+    }
+
+    pub fn in_memory() -> Result<Db> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(conn: Connection) -> Result<Db> {
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        let version: usize = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        for (i, sql) in MIGRATIONS.iter().enumerate().skip(version) {
+            conn.execute_batch(sql)?;
+            conn.pragma_update(None, "user_version", i + 1)?;
+        }
+        Ok(Db { conn })
+    }
+
+    pub fn save(&self, game: &str, state: &str) -> Result<()> {
+        self.conn.execute("INSERT OR REPLACE INTO saves (game, state) VALUES (?1, ?2)", params![game, state])?;
+        Ok(())
+    }
+
+    pub fn load(&self, game: &str) -> Result<Option<String>> {
+        Ok(self.conn.query_row("SELECT state FROM saves WHERE game = ?1", [game], |r| r.get(0)).optional()?)
+    }
+
+    pub fn clear(&self, game: &str) -> Result<()> {
+        self.conn.execute("DELETE FROM saves WHERE game = ?1", [game])?;
+        Ok(())
+    }
+
+    pub fn record_result(&self, game: &str, puzzle: &str, category: Option<&str>, seconds: f64, hints: u32) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO results (game, puzzle, category, seconds, hints, finished_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![game, puzzle, category, seconds, hints, now()],
+        )?;
+        Ok(())
+    }
+
+    pub fn stats(&self, game: &str, category: &str) -> Result<Stats> {
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*), MIN(seconds), COALESCE(SUM(hints = 0), 0) FROM results WHERE game = ?1 AND category = ?2",
+            params![game, category],
+            |r| Ok(Stats { solved: r.get(0)?, best_seconds: r.get(1)?, clean: r.get(2)? }),
+        )?)
+    }
+
+    pub fn mark_dealt(&self, game: &str, puzzle: &str) -> Result<()> {
+        self.conn.execute("INSERT OR IGNORE INTO dealt (game, puzzle) VALUES (?1, ?2)", params![game, puzzle])?;
+        Ok(())
+    }
+
+    pub fn was_dealt(&self, game: &str, puzzle: &str) -> Result<bool> {
+        Ok(self
+            .conn
+            .query_row("SELECT 1 FROM dealt WHERE game = ?1 AND puzzle = ?2", params![game, puzzle], |_| Ok(()))
+            .optional()?
+            .is_some())
+    }
+}

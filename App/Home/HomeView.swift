@@ -1,0 +1,139 @@
+import Observation
+import SwiftUI
+
+/// Where the app's navigation stack is. A path, so a screen can replace
+/// what's under it (e.g. typing in a puzzle, then playing it).
+@MainActor
+@Observable
+final class Navigator {
+    var path: [Route] = []
+}
+
+enum Route: Hashable {
+    case sudoku
+    case sudokuGame
+    case sudokuEnter
+}
+
+/// A game on the home screen.
+private struct GameEntry: Identifiable {
+    let id: Route
+    let name: String
+    let blurb: String
+    let systemImage: String
+    let tint: Color
+}
+
+/// The list of games. Sudoku is the first; each new game adds an entry and
+/// its routes.
+struct HomeView: View {
+    @Bindable var navigator: Navigator
+    let sudoku: SudokuStore
+
+    private let games = [
+        GameEntry(id: .sudoku, name: "Sudoku",
+                  blurb: "Puzzles sorted by the rules they need, and hints that name the rule, not the answer.",
+                  systemImage: "square.grid.3x3.fill", tint: .indigo),
+    ]
+
+    var body: some View {
+        NavigationStack(path: $navigator.path) {
+            ScrollView {
+                VStack(spacing: 14) {
+                    ForEach(games) { game in
+                        NavigationLink(value: game.id) {
+                            GameCard(entry: game, badge: game.id == .sudoku && sudoku.inProgress != nil ? "In progress" : nil)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Text("More games to come.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 8)
+                }
+                .padding()
+            }
+            .navigationTitle("Futz")
+            .navigationDestination(for: Route.self) { route in
+                switch route {
+                case .sudoku:
+                    SudokuHomeView(store: sudoku, navigator: navigator)
+                case .sudokuGame:
+                    SudokuGameView(store: sudoku) { rule in
+                        Task { await sudoku.start(rule: rule) }
+                    }
+                case .sudokuEnter:
+                    EnterPuzzleView(store: sudoku, navigator: navigator)
+                }
+            }
+            .task {
+                await sudoku.load()
+                #if DEBUG
+                await debugLaunch()
+                #endif
+            }
+        }
+        .alert("Something went wrong", isPresented: Binding(get: { sudoku.error != nil }, set: { if !$0 { sudoku.error = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(sudoku.error ?? "")
+        }
+    }
+}
+
+#if DEBUG
+extension HomeView {
+    /// For screenshots and trying things in the simulator:
+    /// FUTZ_DEBUG_SUDOKU=<rule id> starts a puzzle needing it (=list opens the
+    /// rule list), FUTZ_DEBUG_HINT=<1–3> then asks for a hint to that level,
+    /// and FUTZ_DEBUG_NOTES=1 fills in the notes first.
+    func debugLaunch() async {
+        let env = ProcessInfo.processInfo.environment
+        guard let rule = env["FUTZ_DEBUG_SUDOKU"] else { return }
+        if rule == "list" {
+            navigator.path = [.sudoku]
+            return
+        }
+        guard await sudoku.start(rule: rule) else { return }
+        navigator.path = [.sudoku, .sudokuGame]
+        if env["FUTZ_DEBUG_NOTES"] == "1" { await sudoku.autoNotes() }
+        for _ in 0..<(Int(env["FUTZ_DEBUG_HINT"] ?? "") ?? 0) { await sudoku.askHint() }
+    }
+}
+#endif
+
+private struct GameCard: View {
+    let entry: GameEntry
+    var badge: String?
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Image(systemName: entry.systemImage)
+                .font(.system(size: 30))
+                .foregroundStyle(.white)
+                .frame(width: 60, height: 60)
+                .background(entry.tint.gradient, in: RoundedRectangle(cornerRadius: 14))
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(entry.name).font(.title3.bold())
+                    if let badge {
+                        Text(badge)
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(entry.tint.opacity(0.15), in: Capsule())
+                            .foregroundStyle(entry.tint)
+                    }
+                }
+                Text(entry.blurb)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+        }
+        .padding()
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
+    }
+}
