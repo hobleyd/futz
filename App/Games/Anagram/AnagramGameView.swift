@@ -24,6 +24,7 @@ struct AnagramGameView: View {
                 ContentUnavailableView("No puzzle", systemImage: "textformat.abc")
             }
         }
+        .libraryScreen()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) { header }
@@ -57,7 +58,9 @@ struct AnagramGameView: View {
         VStack(spacing: 0) {
             WordList(words: game.words, finished: game.finished, highlight: store.lastFound, scrollToken: store.feedback?.id,
                      onDefine: { defining = DefinedWord(word: $0) })
-            Divider()
+                .libraryCard(cornerRadius: 4)
+                .padding(.horizontal, 10)
+                .padding(.top, 4)
             if game.finished {
                 FinishedCard(game: game,
                              onAnother: { Task { await store.start(length: game.letters.count) } },
@@ -87,11 +90,12 @@ struct AnagramGameView: View {
     private var header: some View {
         VStack(spacing: 0) {
             Text(store.game.map { $0.source == "entered" ? "Your letters" : "\($0.letters.count) letters" } ?? "Anagrams")
-                .font(.headline)
+                .font(Library.serif(18, bold: true))
+                .foregroundStyle(Library.ink)
             if let game = store.game {
-                Text("\(game.found) of \(game.total) found")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                Text("\(game.found) of \(game.total) shelved")
+                    .font(Library.serif(13, italic: true).monospacedDigit())
+                    .foregroundStyle(Library.faded)
                     .contentTransition(.numericText())
                     .animation(.snappy, value: game.found)
             }
@@ -114,13 +118,13 @@ struct AnagramGameView: View {
     private var traceLine: some View {
         if !traced.isEmpty {
             Text(traced)
-                .font(.system(.title, design: .rounded).weight(.bold))
-                .tracking(2)
-                .foregroundStyle(.tint)
+                .font(Library.serif(32, bold: true))
+                .tracking(4)
+                .foregroundStyle(Library.ink)
         } else if showFeedback, let feedback = store.feedback {
-            Label(message(feedback), systemImage: feedback.result == .found ? "checkmark.circle.fill" : "xmark.circle")
-                .font(.headline)
-                .foregroundStyle(feedback.result == .found ? Color.green : Color.secondary)
+            Label(message(feedback), systemImage: feedback.result == .found ? "books.vertical.fill" : feedback.result == .alreadyFound ? "bookmark.fill" : "hand.raised.fill")
+                .font(Library.serif(18, bold: feedback.result == .found, italic: feedback.result != .found))
+                .foregroundStyle(feedback.result == .found ? Library.leather : Library.stamp)
                 .transition(.opacity)
         } else {
             Color.clear
@@ -129,11 +133,11 @@ struct AnagramGameView: View {
 
     private func message(_ f: AnagramStore.Feedback) -> String {
         switch f.result {
-        case .found: f.word
-        case .alreadyFound: "\(f.word): already found"
-        case .tooShort: "At least \(store.catalog?.minWord ?? 3) letters"
-        case .notTheLetters: "\(f.word) doesn't fit the letters"
-        case .notAWord: "\(f.word) isn't in the dictionary"
+        case .found: "\(f.word), shelved"
+        case .alreadyFound: "\(f.word) is already on the shelf"
+        case .tooShort: "Shh! At least \(store.catalog?.minWord ?? 3) letters"
+        case .notTheLetters: "\(f.word) isn't in these letters"
+        case .notAWord: "Shh! No \(f.word) in the catalogue"
         }
     }
 }
@@ -177,9 +181,11 @@ private struct WordList: View {
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(groups) { group in
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("\(group.length) letters · \(group.found) of \(group.items.count)")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
+                            HStack(spacing: 6) {
+                                Text("\(group.length) LETTERS").font(Library.serif(12, bold: true)).tracking(1.5).foregroundStyle(Library.mahogany)
+                                Text("· \(group.found) of \(group.items.count)").font(Library.serif(12, italic: true)).foregroundStyle(Library.faded)
+                                Rectangle().fill(Library.gilt.opacity(0.35)).frame(height: 0.75)
+                            }
                             rows(group)
                         }
                     }
@@ -200,7 +206,7 @@ private struct WordList: View {
 
     /// A group's words in as many equal columns as fit the widest of them.
     private func rows(_ group: LengthGroup) -> some View {
-        let cell = CGFloat(group.length) * 10.5 + 14
+        let cell = CGFloat(group.length) * 11 + 14
         let columns = max(1, Int((width + Self.spacing) / (cell + Self.spacing)))
         let columnWidth = columns > 0 && width > 0 ? (width - Self.spacing * CGFloat(columns - 1)) / CGFloat(columns) : cell
         let rows = stride(from: 0, to: group.items.count, by: columns).map { Array(group.items[$0..<min($0 + columns, group.items.count)]) }
@@ -230,24 +236,27 @@ private struct WordCell: View {
         Group {
             if let text = word.word {
                 Text(text.uppercased())
-                    .font(.system(size: 15, weight: word.found ? .semibold : .regular, design: .monospaced))
-                    .foregroundStyle(highlighted ? Color.green : word.found ? Color.primary : Color.red.opacity(0.8))
+                    .font(.custom(word.found ? "Baskerville-SemiBold" : "Baskerville-Italic", size: 16))
+                    .tracking(0.5)
+                    .foregroundStyle(highlighted ? Library.leather : word.found ? Library.ink : Library.stamp)
                     .lineLimit(1)
                     .fixedSize()
             } else {
-                HStack(spacing: 2) {
+                // A blank to fill in, a stroke of the pen per letter.
+                HStack(spacing: 2.5) {
                     ForEach(0..<word.length, id: \.self) { _ in
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(Color.secondary.opacity(0.25))
-                            .frame(width: 8.5, height: 12)
+                        Rectangle()
+                            .fill(Library.faded.opacity(0.45))
+                            .frame(width: 8.5, height: 1.25)
                     }
                 }
+                .frame(height: 14, alignment: .bottom)
                 .accessibilityLabel("\(word.length)-letter word, not found yet")
             }
         }
         .padding(.horizontal, 5)
         .padding(.vertical, 3)
-        .background(highlighted ? Color.green.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 5))
+        .background(highlighted ? Library.brightGilt.opacity(0.35) : Color.clear, in: RoundedRectangle(cornerRadius: 3))
         .scaleEffect(highlighted ? 1.1 : 1, anchor: .leading)
         .animation(.spring(duration: 0.35, bounce: 0.4), value: highlighted)
     }
@@ -259,31 +268,45 @@ private struct FinishedCard: View {
     var onDone: () -> Void
 
     var body: some View {
-        VStack(spacing: 10) {
-            Text(game.revealed ? "You found \(game.found) of \(game.total)" : "You found every word!")
-                .font(.title3.bold())
+        VStack(spacing: 8) {
+            Text(game.revealed ? "You shelved \(game.found) of \(game.total)" : "Every volume shelved!")
+                .font(Library.serif(24, bold: true))
+                .foregroundStyle(Library.ink)
             if let word = game.sourceWord {
-                Text("The letters spell \(word.uppercased())")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                (Text("The letters spell ").font(Library.serif(16, italic: true))
+                    + Text(word.uppercased()).font(Library.serif(16, bold: true)))
+                    .foregroundStyle(Library.faded)
             }
             if game.revealed && game.found < game.total {
-                Text("The words in red are the ones you missed.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Text("The words in red were overdue.")
+                    .font(Library.serif(14, italic: true))
+                    .foregroundStyle(Library.stamp)
             }
             HStack {
                 if game.source == "dealt" {
                     Button("Another \(game.letters.count) Letters", action: onAnother)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(LibraryButtonStyle())
                 }
                 Button("Done", action: onDone)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(LibraryButtonStyle(prominent: false))
             }
-            .padding(.top, 4)
+            .padding(.top, 6)
         }
         .frame(maxWidth: .infinity)
         .padding()
-        .background(Color.green.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+        .libraryCard(cornerRadius: 8)
+        .overlay(alignment: .topTrailing) {
+            if !game.revealed {
+                Text("COMPLETE")
+                    .font(Library.serif(13, bold: true))
+                    .tracking(2)
+                    .foregroundStyle(Library.stamp.opacity(0.8))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(Library.stamp.opacity(0.8), lineWidth: 1.5))
+                    .rotationEffect(.degrees(12))
+                    .offset(x: -6, y: -8)
+            }
+        }
     }
 }

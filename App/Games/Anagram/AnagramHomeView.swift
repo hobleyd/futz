@@ -22,65 +22,61 @@ struct AnagramHomeView: View {
     }
 
     var body: some View {
-        List {
-            if let game = store.inProgress {
-                Section {
-                    Button {
-                        navigator.path.append(.anagramGame)
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Continue").font(.headline)
-                                Text("\(game.source == "entered" ? "Your letters" : "\(game.letters.count) letters") · \(game.found) of \(game.total) found")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "play.circle.fill").font(.title).foregroundStyle(.tint)
-                        }
+        ScrollView {
+            VStack(spacing: 18) {
+                VStack(spacing: 4) {
+                    Image(systemName: "books.vertical.fill")
+                        .font(.system(size: 38))
+                        .foregroundStyle(Library.mahogany)
+                    Text("The Reading Room")
+                        .font(Library.serif(28, bold: true))
+                        .foregroundStyle(Library.ink)
+                    Text("Find every word hidden in the letters. Quietly.")
+                        .font(Library.serif(16, italic: true))
+                        .foregroundStyle(Library.faded)
+                }
+                .padding(.top, 4)
+
+                if let game = store.inProgress {
+                    Button { navigator.path.append(.anagramGame) } label: {
+                        Bookmark(title: "Return to your reading",
+                                 detail: "\(game.source == "entered" ? "Your letters" : "\(game.letters.count) letters") · \(game.found) of \(game.total) found")
                     }
                     .buttonStyle(.plain)
                 }
-            }
 
-            Section {
-                if let catalog = store.catalog {
-                    ForEach(catalog.lengths) { length in
-                        Button { begin(.length(length.length)) } label: {
-                            LengthRow(length: length)
-                        }
-                        .buttonStyle(.plain)
+                VStack(alignment: .leading, spacing: 8) {
+                    SectionTitle("The card catalogue")
+                    if let catalog = store.catalog {
+                        CatalogueCabinet(lengths: catalog.lengths) { begin(.length($0)) }
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity).padding()
                     }
-                } else {
-                    ProgressView().frame(maxWidth: .infinity)
+                    Text("Open a drawer for the letters of a word that long, mixed up. Every word of \(store.catalog?.minWord ?? 3) letters or more in them counts.")
+                        .font(Library.serif(14, italic: true))
+                        .foregroundStyle(Library.faded)
                 }
-            } header: {
-                Text("How many letters?")
-            } footer: {
-                Text("The letters of a word that long, mixed up. Find every word of \(store.catalog?.minWord ?? 3) letters or more in them.")
-            }
 
-            Section {
-                HStack {
-                    TextField("Letters", text: $ownLetters)
-                        .textInputAutocapitalization(.characters)
-                        .autocorrectionDisabled()
-                        .font(.system(.body, design: .monospaced))
-                        .focused($typing)
-                        .submitLabel(.go)
-                        .onSubmit(submitOwn)
-                    Button("Find Words", action: submitOwn)
-                        .disabled(ownLetterCount < (store.catalog?.minWord ?? 3))
+                VStack(alignment: .leading, spacing: 8) {
+                    SectionTitle("Request slip")
+                    requestSlip
+                    if let catalog = store.catalog {
+                        Text("Up to \(catalog.maxLetters) letters. The collection: Collins Scrabble Words, \(catalog.dictionarySize.formatted()) volumes.")
+                            .font(Library.serif(14, italic: true))
+                            .foregroundStyle(Library.faded)
+                    }
                 }
-            } header: {
-                Text("Your own letters")
-            } footer: {
-                if let catalog = store.catalog {
-                    Text("Up to \(catalog.maxLetters) letters. Words from Collins Scrabble Words: \(catalog.dictionarySize.formatted()) of them.")
-                }
+            }
+            .padding()
+        }
+        .libraryScreen()
+        .navigationTitle("Anagrams")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text("Anagrams").font(Library.serif(19, bold: true)).foregroundStyle(Library.ink)
             }
         }
-        .navigationTitle("Anagrams")
         .disabled(store.busy)
         .overlay { if store.busy { ProgressView().controlSize(.large) } }
         .task { await store.load() }
@@ -90,6 +86,46 @@ struct AnagramHomeView: View {
         } message: { _ in
             Text("The puzzle you're part-way through will be lost.")
         }
+    }
+
+    /// A library request slip: type the letters, hand it in.
+    private var requestSlip: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("REQUEST").font(Library.typewriter(12)).tracking(3).foregroundStyle(Library.stamp)
+                Spacer()
+                Text("Form 7-A")
+                    .font(Library.typewriter(12))
+                    .foregroundStyle(Library.faded)
+            }
+            HStack(alignment: .lastTextBaseline, spacing: 8) {
+                Text("Letters:").font(Library.typewriter(15)).foregroundStyle(Library.faded)
+                VStack(spacing: 2) {
+                    TextField("", text: $ownLetters, prompt: Text("e.g. your Scrabble rack").foregroundStyle(Library.faded.opacity(0.5)))
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .font(Library.typewriter(20))
+                        .foregroundStyle(Library.ink)
+                        .focused($typing)
+                        .submitLabel(.go)
+                        .onSubmit(submitOwn)
+                    Rectangle().fill(Library.faded.opacity(0.5)).frame(height: 0.75)
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Find Every Word", action: submitOwn)
+                    .buttonStyle(LibraryButtonStyle())
+                    .disabled(ownLetterCount < (store.catalog?.minWord ?? 3))
+                    .opacity(ownLetterCount < (store.catalog?.minWord ?? 3) ? 0.5 : 1)
+            }
+        }
+        .padding(14)
+        .background(Color(red: 0.98, green: 0.93, blue: 0.80), in: Rectangle())
+        .overlay(Rectangle().stroke(Library.faded.opacity(0.3), lineWidth: 0.75))
+        .overlay(alignment: .top) { Rectangle().fill(Library.stamp.opacity(0.6)).frame(height: 2).padding(.top, 30) }
+        .rotationEffect(.degrees(-0.6))
+        .shadow(color: Library.ink.opacity(0.15), radius: 3, y: 2)
     }
 
     private var ownLetterCount: Int { ownLetters.filter(\.isLetter).count }
@@ -118,29 +154,109 @@ struct AnagramHomeView: View {
     }
 }
 
-private struct LengthRow: View {
+private struct SectionTitle: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(text.uppercased()).font(Library.serif(13, bold: true)).tracking(2).foregroundStyle(Library.mahogany)
+                .fixedSize()
+            Rectangle().fill(Library.gilt.opacity(0.5)).frame(height: 0.75)
+        }
+    }
+}
+
+/// A ribbon bookmark: where you left off.
+private struct Bookmark: View {
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "bookmark.fill")
+                .font(.system(size: 30))
+                .foregroundStyle(Library.stamp)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(Library.serif(19, bold: true)).foregroundStyle(Library.ink)
+                Text(detail).font(Library.serif(15, italic: true)).foregroundStyle(Library.faded)
+            }
+            Spacer()
+            Image(systemName: "book.fill").font(.title2).foregroundStyle(Library.mahogany)
+        }
+        .padding(14)
+        .libraryCard()
+        .contentShape(Rectangle())
+    }
+}
+
+/// A wooden card-catalogue cabinet: a drawer for each length, two abreast.
+private struct CatalogueCabinet: View {
+    let lengths: [AnagramCatalog.Length]
+    var onOpen: (Int) -> Void
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+            ForEach(lengths) { length in
+                Button { onOpen(length.length) } label: { Drawer(length: length) }
+                    .buttonStyle(DrawerPress())
+            }
+        }
+        .padding(10)
+        .background(Library.wood, in: RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(.black.opacity(0.35), lineWidth: 1))
+        .shadow(color: Library.ink.opacity(0.35), radius: 6, y: 4)
+    }
+}
+
+/// A drawer front: a card in a brass label holder, and a brass pull.
+private struct Drawer: View {
     let length: AnagramCatalog.Length
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("\(length.length) letters").font(.body.weight(.medium))
-                if length.played > 0 {
-                    Text(stats)
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.tint)
-                }
+        VStack(spacing: 6) {
+            VStack(spacing: 1) {
+                Text("\(length.length) letters").font(Library.serif(17, bold: true)).foregroundStyle(Library.ink)
+                Text(stats).font(Library.serif(11, italic: true)).foregroundStyle(Library.faded).lineLimit(1).minimumScaleFactor(0.8)
             }
-            Spacer()
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 5)
+            .background(Library.paper)
+            .padding(3)
+            .background(Library.brass, in: RoundedRectangle(cornerRadius: 2))
+            .padding(.horizontal, 14)
+            Capsule()
+                .fill(Library.brass)
+                .frame(width: 34, height: 7)
+                .shadow(color: .black.opacity(0.5), radius: 1, y: 1.5)
         }
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity)
+        .background(
+            LinearGradient(colors: [Color(red: 0.62, green: 0.36, blue: 0.20), Color(red: 0.47, green: 0.25, blue: 0.13)],
+                           startPoint: .top, endPoint: .bottom),
+            in: RoundedRectangle(cornerRadius: 3))
+        .overlay(RoundedRectangle(cornerRadius: 3).stroke(.black.opacity(0.4), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 2).stroke(.white.opacity(0.12), lineWidth: 0.75).padding(2))
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
         .accessibilityHint("Starts a puzzle of \(length.length) letters")
     }
 
     private var stats: String {
-        var parts = ["\(length.played) played"]
-        if length.completed > 0 { parts.append("\(length.completed) with every word found") }
-        return parts.joined(separator: " · ")
+        guard length.played > 0 else { return "unopened" }
+        var text = "\(length.played) read"
+        if length.completed > 0 { text += " · \(length.completed) complete" }
+        return text
+    }
+}
+
+/// A drawer slides out a little when pressed.
+private struct DrawerPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 1.04 : 1)
+            .shadow(color: .black.opacity(configuration.isPressed ? 0.45 : 0), radius: 4, y: 3)
+            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
     }
 }
