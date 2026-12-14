@@ -27,7 +27,10 @@ An iPhone app of the time-wasting games I like to play, done better. The first i
   hint starts from there, so it won't send you back to a Pointing you've already done. If a digit
   you entered is wrong, or a note leaves out the digit a cell needs, the hint says so first and
   can show where.
-- **Your own puzzles.** Type or paste one in from a newspaper or a book. Futz checks it has
+- **Your own puzzles.** Type or paste one in from a newspaper or a book, or scan it: take a
+  photo (the document camera finds the page's edges) or choose one from your library. Futz finds
+  the grid, straightens it and reads each cell, then shows the photo under the board so you can
+  check every digit and fix any it misread. Futz checks it has
   exactly one solution and tells you which rules it needs ("Needs Swordfish · Hidden Single ×31 ·
   Pointing ×4 · …"), then you can play it with the same hints. Puzzles beyond these rules say so.
 - **The rest.** Pencil marks, "Fill In All Notes", undo, restart (also undoable), placing a digit crosses it off
@@ -55,7 +58,8 @@ An iPhone app of the time-wasting games I like to play, done better. The first i
     App/
       Core/             Engine (the FFI)
       Home/             the list of games, navigation
-      Games/Sudoku/     service (typed API), store (screen logic), views
+      Games/Sudoku/     service (typed API), store (screen logic), views, and the photo
+                        reader (PuzzleScanner: Vision finds the grid and reads the digits)
     Tests/              XCTest: the store against a fake, the real engine's contract
     tools/              icon, install-to-iPhone, simulator
 
@@ -70,7 +74,8 @@ Tests run at three levels:
   finder is checked never to place a wrong digit or cross off a right one. Each rule is also
   tested on a hand-built board. Every bank puzzle is re-graded. Puzzles are played start to
   finish by following only the hints, which must take exactly the rule they were graded with.
-- XCTest covers the store: input, notes mode, hint levels and the clock.
+- XCTest covers the store: input, notes mode, hint levels and the clock. It also checks that
+  the photo reader reads back every cell of a rendered, slightly rotated puzzle page.
 - A contract test drives the real engine through the typed Swift service.
 
 ### The puzzle bank

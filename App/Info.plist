@@ -24,6 +24,8 @@
 	<false/>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.puzzle-games</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Futz reads a Sudoku from a photo of a newspaper or book, so you don't have to type it in.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

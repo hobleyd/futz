@@ -32,7 +32,7 @@ struct SudokuHomeView: View {
 
             Section {
                 NavigationLink(value: Route.sudokuEnter) {
-                    Label("Enter or paste a puzzle", systemImage: "square.and.pencil")
+                    Label("Enter, paste or scan a puzzle", systemImage: "square.and.pencil")
                 }
             } footer: {
                 Text("From a newspaper or a book: Futz works out which rules it needs, and hints the same way.")
