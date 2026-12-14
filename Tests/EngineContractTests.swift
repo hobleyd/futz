@@ -26,6 +26,17 @@ final class EngineContractTests: XCTestCase {
         XCTAssertNil(current)
     }
 
+    func testEveryRuleHasAnExample() async throws {
+        let catalog = try await service.catalog()
+        for rule in catalog.tiers.flatMap(\.rules) {
+            let example = try await service.example(rule: rule.id)
+            XCTAssertEqual(example.technique.id, rule.id)
+            XCTAssertEqual(example.cells.count, 81)
+            XCTAssertFalse(example.step.placements.isEmpty && example.step.eliminations.isEmpty, rule.id)
+            XCTAssertFalse(example.caption.isEmpty)
+        }
+    }
+
     func testPlayingAndHinting() async throws {
         let game = try await service.newGame(rule: "pointing")
         XCTAssertEqual(game.technique?.id, "pointing")

@@ -13,6 +13,7 @@ enum Route: Hashable {
     case sudoku
     case sudokuGame
     case sudokuEnter
+    case sudokuRule(RuleInfo)
 }
 
 /// A game on the home screen.
@@ -64,6 +65,8 @@ struct HomeView: View {
                     }
                 case .sudokuEnter:
                     EnterPuzzleView(store: sudoku, navigator: navigator)
+                case let .sudokuRule(rule):
+                    RuleView(rule: rule, service: sudoku.service)
                 }
             }
             .task {
@@ -86,9 +89,15 @@ extension HomeView {
     /// For screenshots and trying things in the simulator:
     /// FUTZ_DEBUG_SUDOKU=<rule id> starts a puzzle needing it (=list opens the
     /// rule list), FUTZ_DEBUG_HINT=<1–3> then asks for a hint to that level,
-    /// and FUTZ_DEBUG_NOTES=1 fills in the notes first.
+    /// and FUTZ_DEBUG_NOTES=1 fills in the notes first. FUTZ_DEBUG_RULE=<rule
+    /// id> opens that rule's page.
     func debugLaunch() async {
         let env = ProcessInfo.processInfo.environment
+        if let id = env["FUTZ_DEBUG_RULE"],
+           let rule = sudoku.catalog?.tiers.flatMap(\.rules).first(where: { $0.id == id })?.technique {
+            navigator.path = [.sudoku, .sudokuRule(rule)]
+            return
+        }
         guard let rule = env["FUTZ_DEBUG_SUDOKU"] else { return }
         if rule == "list" {
             navigator.path = [.sudoku]

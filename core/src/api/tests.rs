@@ -97,3 +97,15 @@ fn unknown_methods_and_bad_arguments_are_errors() {
     assert!(core.call("sudoku.new", &json!({ "technique": "guessing" })).is_err());
     assert!(core.call("sudoku.place", &json!({})).is_err(), "no game yet");
 }
+
+#[test]
+fn every_rule_has_an_example() {
+    let core = core();
+    for t in crate::sudoku::technique::Technique::ALL {
+        let e = call(&core, "sudoku.example", json!({ "technique": t.id() }));
+        assert_eq!(e["technique"]["id"], t.id());
+        assert_eq!(e["cells"].as_array().unwrap().len(), 81);
+        assert!(!e["caption"].as_str().unwrap().is_empty());
+    }
+    assert!(core.call("sudoku.example", &json!({ "technique": "nope" })).is_err());
+}

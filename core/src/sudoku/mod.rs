@@ -8,6 +8,7 @@
 //!   category is the hardest rule that took
 //! - `generate` + `bank`: new puzzles, and a graded bank of them per rule
 //! - `game`: a puzzle being played: entries, notes, undo, hints
+//! - `example`: a small worked example of each rule, for the rules page
 //!
 //! Cells are numbered 0..81 across the rows. Houses (the 27 rows, columns and
 //! boxes that must each hold 1–9) are numbered rows 0..9, columns 9..18,
@@ -15,6 +16,7 @@
 
 pub mod bank;
 pub mod board;
+pub mod example;
 pub mod game;
 pub mod generate;
 pub mod grade;

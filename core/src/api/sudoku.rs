@@ -1,6 +1,7 @@
 //! Sudoku methods.
 //!
 //! - `sudoku.catalog`: every rule by tier, with puzzles available and stats
+//! - `sudoku.example {technique}`: a worked example of a rule
 //! - `sudoku.current`: the game in progress, or null
 //! - `sudoku.new {technique}`: deals a puzzle whose hardest rule is that one
 //! - `sudoku.grade {puzzle}`: which rules a typed-in puzzle needs
@@ -34,6 +35,7 @@ pub fn handle(core: &Core, method: &str, args: &Value) -> Option<Result<Value>> 
     let method = method.strip_prefix("sudoku.")?;
     Some(match method {
         "catalog" => catalog(core),
+        "example" => example(args),
         "current" => core.load_game().map(|g| g.map_or(Value::Null, |g| view(&g))),
         "new" => new_game(core, args),
         "grade" => grade_puzzle(args),
@@ -126,6 +128,12 @@ fn catalog(core: &Core) -> Result<Value> {
     }
     let in_progress = db.load(GAME)?.is_some();
     Ok(json!({ "tiers": tiers, "in_progress": in_progress }))
+}
+
+fn example(args: &Value) -> Result<Value> {
+    let id: String = arg(args, "technique")?;
+    let technique = Technique::from_id(&id).ok_or_else(|| Error::new(format!("no rule called {id}")))?;
+    Ok(json!(crate::sudoku::example::example(technique)))
 }
 
 /// A bank puzzle needing `technique` not dealt before; once all have been,

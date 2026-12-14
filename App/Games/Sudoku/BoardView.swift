@@ -95,7 +95,7 @@ private struct CellView: View {
 
 /// The board's lines: every cell's when `thick` is false, the boxes' and the
 /// border when true.
-private struct GridLines: Shape {
+struct GridLines: Shape {
     let thick: Bool
 
     func path(in rect: CGRect) -> Path {
@@ -138,7 +138,7 @@ struct NumberPad: View {
                     .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                 }
                 .buttonStyle(.plain)
-                .opacity(left == 0 && !notesMode ? 0.35 : 1)
+                .opacity(left == 0 ? 0.35 : 1)
                 .accessibilityLabel(notesMode ? "Note \(d)" : "\(d)")
                 .accessibilityValue(left.map { "\($0) left" } ?? "")
             }

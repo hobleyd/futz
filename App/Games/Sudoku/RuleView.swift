@@ -1,32 +1,204 @@
 import SwiftUI
 
-/// One rule explained.
+/// One rule explained: what to look for, a worked example on a board, and
+/// how it works. Pushed from the rule list; shown in a sheet during play
+/// (`RuleSheet`).
 struct RuleView: View {
     let rule: RuleInfo
-    @Environment(\.dismiss) private var dismiss
+    let service: SudokuService
+    @State private var example: RuleExample?
+    @State private var failed = false
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text(rule.tierName.uppercased())
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Text(rule.summary)
                         .font(.title3.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                illustration
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("How it works").font(.headline)
                     Text(rule.explanation)
                         .font(.body)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding()
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .navigationTitle(rule.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .navigationTitle(rule.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: rule.id) {
+            do {
+                example = try await service.example(rule: rule.id)
+            } catch {
+                failed = true
             }
         }
-        .presentationDetents([.medium, .large])
+    }
+
+    @ViewBuilder
+    private var illustration: some View {
+        if let example {
+            VStack(alignment: .leading, spacing: 10) {
+                ExampleBoard(example: example)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Example board")
+                    .accessibilityValue(example.caption)
+                ExampleLegend(step: example.step)
+                Text(example.caption)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
+            }
+        } else if !failed {
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay { ProgressView() }
+        }
+    }
+}
+
+/// `RuleView` in a sheet of its own, for looking a rule up mid-puzzle
+/// without leaving it.
+struct RuleSheet: View {
+    let rule: RuleInfo
+    let service: SudokuService
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            RuleView(rule: rule, service: service)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                }
+        }
+    }
+}
+
+/// The example's board: the houses the rule looks in shaded, the pattern's
+/// cells in orange, digits it places in green, and candidates it crosses off
+/// struck through in red. Givens of the digit the pattern is about are tinted
+/// too, as they're often why it can only go where it does.
+private struct ExampleBoard: View {
+    let example: RuleExample
+
+    private var step: RuleExample.Step { example.step }
+    private var pattern: Set<Int> { Set(step.cells) }
+    private var placed: [Int: Int] {
+        Dictionary(step.placements.map { ($0[0], $0[1]) }, uniquingKeysWith: { a, _ in a })
+    }
+    private var crossed: Set<[Int]> { Set(step.eliminations) }
+    private var houseCells: Set<Int> {
+        Set(step.houses.flatMap(cells(of:)))
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let side = min(geo.size.width, geo.size.height)
+            let unit = side / 9
+            ZStack(alignment: .topLeading) {
+                ForEach(0..<81, id: \.self) { i in
+                    cell(i, unit: unit)
+                        .frame(width: unit, height: unit)
+                        .offset(x: CGFloat(i % 9) * unit, y: CGFloat(i / 9) * unit)
+                }
+                GridLines(thick: false).stroke(Color.secondary.opacity(0.35), lineWidth: 0.5)
+                GridLines(thick: true).stroke(Color.primary.opacity(0.8), lineWidth: 2)
+            }
+            .frame(width: side, height: side)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .aspectRatio(1, contentMode: .fit)
+    }
+
+    private func cell(_ i: Int, unit: CGFloat) -> some View {
+        let c = example.cells.indices.contains(i) ? example.cells[i] : .empty
+        return ZStack {
+            background(i, c)
+            if let d = placed[i] {
+                Text("\(d)")
+                    .font(.system(size: unit * 0.6, weight: .bold, design: .rounded))
+                    .foregroundStyle(.green)
+            } else if c.value != 0 {
+                Text("\(c.value)")
+                    .font(.system(size: unit * 0.6, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.primary)
+            } else if !c.notes.isEmpty {
+                notes(i, c.notes, unit: unit)
+            }
+        }
+    }
+
+    private func background(_ i: Int, _ c: SudokuCell) -> Color {
+        if pattern.contains(i) || placed[i] != nil { return Color.orange.opacity(0.3) }
+        if step.eliminations.contains(where: { $0[0] == i }) { return Color.red.opacity(0.12) }
+        if c.value != 0, step.digits.contains(c.value) { return Color.accentColor.opacity(0.22) }
+        if houseCells.contains(i) { return Color.accentColor.opacity(0.08) }
+        return Color(.systemBackground)
+    }
+
+    private func notes(_ i: Int, _ notes: [Int], unit: CGFloat) -> some View {
+        let third = unit / 3
+        return ZStack(alignment: .topLeading) {
+            ForEach(notes, id: \.self) { d in
+                let isCrossed = crossed.contains([i, d])
+                let isKey = pattern.contains(i) && step.digits.contains(d)
+                Text("\(d)")
+                    .font(.system(size: third * 0.78, weight: isCrossed || isKey ? .bold : .regular, design: .rounded))
+                    .strikethrough(isCrossed, color: .red)
+                    .foregroundStyle(isCrossed ? Color.red : isKey ? Color.accentColor : Color.secondary)
+                    .frame(width: third, height: third)
+                    .offset(x: CGFloat((d - 1) % 3) * third, y: CGFloat((d - 1) / 3) * third)
+            }
+        }
+        .frame(width: unit, height: unit, alignment: .topLeading)
+    }
+
+    /// The cells of house `h`: rows 0–8, columns 9–17, boxes 18–26.
+    private func cells(of h: Int) -> [Int] {
+        switch h {
+        case 0..<9: return (0..<9).map { h * 9 + $0 }
+        case 9..<18: return (0..<9).map { $0 * 9 + (h - 9) }
+        default:
+            let b = h - 18
+            let (r0, c0) = ((b / 3) * 3, (b % 3) * 3)
+            return (0..<9).map { (r0 + $0 / 3) * 9 + c0 + $0 % 3 }
+        }
+    }
+}
+
+/// What the board's marks mean, listing only those the example uses.
+private struct ExampleLegend: View {
+    let step: RuleExample.Step
+
+    var body: some View {
+        HStack(spacing: 14) {
+            item { RoundedRectangle(cornerRadius: 3).fill(Color.orange.opacity(0.3)) } text: { "The pattern" }
+            if !step.placements.isEmpty {
+                item { Text("4").font(.caption.bold()).foregroundStyle(.green) } text: { "Goes here" }
+            }
+            if !step.eliminations.isEmpty {
+                item { Text("4").font(.caption.bold()).strikethrough(color: .red).foregroundStyle(.red) } text: { "Crossed off" }
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .accessibilityHidden(true)
+    }
+
+    private func item(@ViewBuilder _ mark: () -> some View, text: () -> String) -> some View {
+        HStack(spacing: 5) {
+            mark().frame(width: 14, height: 14)
+            Text(text())
+        }
     }
 }

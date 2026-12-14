@@ -11,6 +11,26 @@ struct RuleInfo: Codable, Hashable, Identifiable, Sendable {
     let explanation: String
 }
 
+/// A small worked example of a rule (core/src/sudoku/example.rs): a board
+/// with just the digits and notes that matter, and the step the rule takes.
+struct RuleExample: Codable, Equatable, Sendable {
+    struct Step: Codable, Equatable, Sendable {
+        /// `[cell, digit]` pairs.
+        let placements: [[Int]]
+        let eliminations: [[Int]]
+        /// The digits the pattern is about.
+        let digits: [Int]
+        /// Houses: rows 0–8, columns 9–17, boxes 18–26.
+        let houses: [Int]
+        /// The cells of the pattern.
+        let cells: [Int]
+    }
+    let technique: RuleInfo
+    let cells: [SudokuCell]
+    let step: Step
+    let caption: String
+}
+
 struct RuleUse: Codable, Hashable, Sendable {
     let technique: RuleInfo
     let count: Int

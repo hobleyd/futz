@@ -5,7 +5,6 @@ import SwiftUI
 struct SudokuHomeView: View {
     @Bindable var store: SudokuStore
     @Bindable var navigator: Navigator
-    @State private var ruleShown: RuleInfo?
     @State private var pendingRule: SudokuCatalog.Rule?
 
     var body: some View {
@@ -42,7 +41,7 @@ struct SudokuHomeView: View {
                 ForEach(catalog.tiers) { tier in
                     Section {
                         ForEach(tier.rules) { rule in
-                            RuleRow(rule: rule, onInfo: { ruleShown = rule.technique }) {
+                            RuleRow(rule: rule, onInfo: { navigator.path.append(.sudokuRule(rule.technique)) }) {
                                 if store.inProgress != nil {
                                     pendingRule = rule
                                 } else {
@@ -64,7 +63,6 @@ struct SudokuHomeView: View {
         .disabled(store.busy)
         .overlay { if store.busy { ProgressView().controlSize(.large) } }
         .task { await store.load() }
-        .sheet(item: $ruleShown) { RuleView(rule: $0) }
         .confirmationDialog("Start a new puzzle?", isPresented: Binding(get: { pendingRule != nil }, set: { if !$0 { pendingRule = nil } }),
                             titleVisibility: .visible, presenting: pendingRule) { rule in
             Button("Start \(rule.technique.name)", role: .destructive) { start(rule) }

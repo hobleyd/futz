@@ -22,7 +22,7 @@ struct SudokuGameView: View {
             ToolbarItem(placement: .principal) { header }
             ToolbarItem(placement: .topBarTrailing) { menu }
         }
-        .sheet(item: $ruleShown) { RuleView(rule: $0) }
+        .sheet(item: $ruleShown) { RuleSheet(rule: $0, service: store.service) }
         .confirmationDialog("Give up on this puzzle?", isPresented: $confirmAbandon, titleVisibility: .visible) {
             Button("Give Up", role: .destructive) {
                 Task {

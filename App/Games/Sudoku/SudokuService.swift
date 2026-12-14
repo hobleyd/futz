@@ -5,6 +5,7 @@ import Foundation
 protocol SudokuService: Sendable {
     func catalog() async throws -> SudokuCatalog
     func current() async throws -> SudokuGame?
+    func example(rule: String) async throws -> RuleExample
     func newGame(rule: String) async throws -> SudokuGame
     func grade(puzzle: String) async throws -> SudokuGrade
     func enter(puzzle: String) async throws -> SudokuGame
@@ -24,6 +25,10 @@ struct EngineSudokuService: SudokuService {
 
     func current() async throws -> SudokuGame? {
         try await engine.call("sudoku.current", [:], as: SudokuGame?.self)
+    }
+
+    func example(rule: String) async throws -> RuleExample {
+        try await engine.call("sudoku.example", ["technique": rule], as: RuleExample.self)
     }
 
     func newGame(rule: String) async throws -> SudokuGame {
