@@ -36,6 +36,7 @@ struct HomeView: View {
     let anagram: AnagramStore
     let lab: LabStore
 
+    /// Alphabetical, so a new game can be added anywhere in the list.
     private let games = [
         GameEntry(id: .sudoku, name: "Sudoku",
                   blurb: "Puzzles sorted by the rules they need, and hints that name the rule, not the answer.",
@@ -46,7 +47,7 @@ struct HomeView: View {
         GameEntry(id: .lab, name: "Mad Lab",
                   blurb: "Pour bubbling reagents between flasks until each holds just one. Mwahaha.",
                   systemImage: "testtube.2", tint: .green),
-    ]
+    ].sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
     private func inProgress(_ route: Route) -> Bool {
         switch route {
