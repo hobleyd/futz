@@ -1,6 +1,11 @@
-//! An anagram puzzle in play: the letters, every word they make, and the
-//! words found so far. Saved as JSON after every guess.
+//! An anagram puzzle in play: the letters, every word they make laid out as
+//! a crossword (with the ones that don't fit kept aside), and the words found
+//! so far. Saved as JSON after every guess.
+//!
+//! Finding every word in the crossword completes the puzzle. A word scores a
+//! point a letter, or two a letter if it isn't in the crossword.
 
+use super::crossword::{lay_out, Crossword, Limits};
 use super::dictionary::{letter_counts, makes, Dictionary};
 use super::MIN_WORD;
 use crate::error::{Error, Result};
@@ -30,6 +35,10 @@ pub struct Game {
     pub found: Vec<String>,
     /// The player asked to see every word.
     pub revealed: bool,
+    /// The words laid out as a crossword. Saves from before there was one
+    /// get one when they're loaded.
+    #[serde(default)]
+    pub grid: Crossword,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -49,6 +58,28 @@ pub struct WordView {
     /// The word, once found or revealed.
     pub word: Option<String>,
     pub found: bool,
+    pub in_grid: bool,
+    /// What it scores (or scored).
+    pub points: usize,
+}
+
+/// A word in the crossword.
+#[derive(Debug, Clone, Serialize)]
+pub struct EntryView {
+    pub row: usize,
+    pub col: usize,
+    pub across: bool,
+    pub length: usize,
+    /// The word, once found or revealed.
+    pub word: Option<String>,
+    pub found: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GridView {
+    pub rows: usize,
+    pub cols: usize,
+    pub entries: Vec<EntryView>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -61,6 +92,11 @@ pub struct GameView {
     pub words: Vec<WordView>,
     pub found: usize,
     pub total: usize,
+    pub grid: GridView,
+    /// Words in the crossword found, and how many there are.
+    pub grid_found: usize,
+    pub grid_total: usize,
+    pub score: usize,
     pub finished: bool,
     pub revealed: bool,
 }
@@ -83,7 +119,8 @@ fn scramble(rng: &mut Rng, letters: &str, avoid: &str) -> String {
 }
 
 impl Game {
-    /// A puzzle from the letters of `word`, scrambled.
+    /// A puzzle from the letters of `word`, scrambled. Lay it out with
+    /// `lay_out` before it's played.
     pub fn dealt(id: String, word: &str, dictionary: &Dictionary, rng: &mut Rng) -> Game {
         Game {
             id,
@@ -93,11 +130,17 @@ impl Game {
             words: dictionary.words_from(word, MIN_WORD).into_iter().map(String::from).collect(),
             found: Vec::new(),
             revealed: false,
+            grid: Crossword::default(),
         }
     }
 
-    /// A puzzle from letters the player typed in.
-    pub fn entered(id: String, text: &str, dictionary: &Dictionary, rng: &mut Rng) -> Result<Game> {
+    /// Lays the words out as a crossword no bigger than `limits`.
+    pub fn lay_out(&mut self, limits: Limits, rng: &mut Rng) {
+        self.grid = lay_out(&self.words, limits, rng);
+    }
+
+    /// A puzzle from letters the player typed in, laid out in `limits`.
+    pub fn entered(id: String, text: &str, dictionary: &Dictionary, limits: Limits, rng: &mut Rng) -> Result<Game> {
         let letters = clean(text);
         if letters.len() < MIN_WORD {
             return Err(Error::new(format!("Type at least {MIN_WORD} letters.")));
@@ -109,7 +152,7 @@ impl Game {
         if words.is_empty() {
             return Err(Error::new(format!("No words of {MIN_WORD} letters or more in those letters.")));
         }
-        Ok(Game {
+        let mut game = Game {
             id,
             letters: scramble(rng, &letters, ""),
             source_word: None,
@@ -117,16 +160,36 @@ impl Game {
             words,
             found: Vec::new(),
             revealed: false,
-        })
+            grid: Crossword::default(),
+        };
+        game.lay_out(limits, rng);
+        Ok(game)
+    }
+
+    fn grid_found(&self) -> usize {
+        self.grid.placements.iter().filter(|p| self.found.contains(&p.word)).count()
+    }
+
+    fn grid_done(&self) -> bool {
+        self.grid_found() == self.grid.placements.len()
     }
 
     pub fn finished(&self) -> bool {
-        self.revealed || self.found.len() == self.words.len()
+        self.revealed || self.grid_done()
     }
 
-    /// Every word found, none revealed.
+    /// Every word in the crossword found, none revealed.
     pub fn completed(&self) -> bool {
-        !self.revealed && self.found.len() == self.words.len()
+        !self.revealed && self.grid_done()
+    }
+
+    /// A point a letter, two if the word isn't in the crossword.
+    pub fn points(&self, word: &str) -> usize {
+        if self.grid.contains(word) { word.len() } else { word.len() * 2 }
+    }
+
+    pub fn score(&self) -> usize {
+        self.found.iter().map(|w| self.points(w)).sum()
     }
 
     pub fn guess(&mut self, text: &str) -> Guess {
@@ -162,7 +225,29 @@ impl Game {
             .iter()
             .map(|w| {
                 let found = self.found.contains(w);
-                WordView { length: w.len(), word: (found || finished).then(|| w.clone()), found }
+                WordView {
+                    length: w.len(),
+                    word: (found || finished).then(|| w.clone()),
+                    found,
+                    in_grid: self.grid.contains(w),
+                    points: self.points(w),
+                }
+            })
+            .collect();
+        let entries = self
+            .grid
+            .placements
+            .iter()
+            .map(|p| {
+                let found = self.found.contains(&p.word);
+                EntryView {
+                    row: p.row,
+                    col: p.col,
+                    across: p.across,
+                    length: p.word.len(),
+                    word: (found || finished).then(|| p.word.clone()),
+                    found,
+                }
             })
             .collect();
         GameView {
@@ -173,6 +258,10 @@ impl Game {
             words,
             found: self.found.len(),
             total: self.words.len(),
+            grid: GridView { rows: self.grid.rows, cols: self.grid.cols, entries },
+            grid_found: self.grid_found(),
+            grid_total: self.grid.placements.len(),
+            score: self.score(),
             finished,
             revealed: self.revealed,
         }

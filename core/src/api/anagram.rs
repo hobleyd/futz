@@ -2,8 +2,12 @@
 //!
 //! - `anagram.catalog`: the lengths you can pick, with stats
 //! - `anagram.current`: the puzzle in progress, or null
-//! - `anagram.new {length}`: deals the letters of a random word that long
-//! - `anagram.enter {letters}`: a puzzle from your own letters
+//! - `anagram.new {length, cols?, rows?}`: deals the letters of a random word
+//!   that long
+//! - `anagram.enter {letters, cols?, rows?}`: a puzzle from your own letters
+//!
+//! `cols` and `rows` are the most cells the crossword can be across and down
+//! (what fits on the screen); without them it's a phone's worth.
 //! - `anagram.guess {word}`: `{result, game}`
 //! - `anagram.reveal`: shows every word, ending the puzzle
 //! - `anagram.abandon`
@@ -12,10 +16,12 @@
 //! `catalog`, `new`, `enter` and `define` take `dictionary`, the path of
 //! dict.db (the app ships it). It's read once and kept.
 //!
-//! A finished puzzle (every word found, or revealed) is recorded and its save
-//! cleared; the calls that finish one still return it.
+//! A finished puzzle (every word in the crossword found, or revealed) is
+//! recorded with its score and its save cleared; the calls that finish one
+//! still return it.
 
-use super::{arg, Core};
+use super::{arg, opt, Core};
+use crate::anagram::crossword::Limits;
 use crate::anagram::dictionary::Dictionary;
 use crate::anagram::game::{Game, Source};
 use crate::anagram::{MAX_LETTERS, MIN_WORD};
@@ -54,10 +60,15 @@ fn category(game: &Game) -> String {
 
 impl Core {
     fn load_anagram(&self) -> Result<Option<Game>> {
-        match self.db().load(GAME)? {
-            Some(text) => Ok(serde_json::from_str(&text).ok()),
-            None => Ok(None),
+        let Some(text) = self.db().load(GAME)? else { return Ok(None) };
+        let Ok(mut game) = serde_json::from_str::<Game>(&text) else { return Ok(None) };
+        if game.grid.placements.is_empty() && !game.words.is_empty() {
+            // Saved before puzzles had a crossword.
+            let mut rng = self.rng().clone();
+            game.lay_out(Limits::default(), &mut rng);
+            *self.rng() = rng;
         }
+        Ok(Some(game))
     }
 
     /// Saves a puzzle in play, or, once it's over, records it and clears it.
@@ -65,7 +76,7 @@ impl Core {
         let db = self.db();
         if game.finished() {
             let hints = u32::from(!game.completed());
-            db.record_result(GAME, &game.letters, Some(&category(game)), 0.0, hints)?;
+            db.record_result(GAME, &game.letters, Some(&category(game)), game.score() as f64, hints)?;
             db.clear(GAME)
         } else {
             db.save(GAME, &serde_json::to_string(game)?)
@@ -111,8 +122,11 @@ fn catalog(core: &Core, args: &Value) -> Result<Value> {
     let db = core.db();
     let mut lengths = Vec::new();
     for length in LENGTHS {
-        let stats = db.stats(GAME, &format!("len{length}"))?;
-        lengths.push(json!({ "length": length, "played": stats.solved, "completed": stats.clean }));
+        let category = format!("len{length}");
+        let stats = db.stats(GAME, &category)?;
+        let (_, best) = db.high_score(GAME, &category)?;
+        let best = best.map(|b| b as u64).filter(|&b| b > 0);
+        lengths.push(json!({ "length": length, "played": stats.solved, "completed": stats.clean, "best_score": best }));
     }
     let in_progress = db.load(GAME)?.is_some();
     Ok(json!({
@@ -126,6 +140,15 @@ fn catalog(core: &Core, args: &Value) -> Result<Value> {
 
 /// The letters of a random word `length` long, one not dealt before if it
 /// can find one, that makes at least `length` words.
+/// The crossword's limits from a call's `cols` and `rows`.
+fn limits(args: &Value) -> Limits {
+    let default = Limits::default();
+    Limits {
+        cols: opt::<usize>(args, "cols").unwrap_or(default.cols).clamp(MIN_WORD, 30),
+        rows: opt::<usize>(args, "rows").unwrap_or(default.rows).clamp(MIN_WORD, 30),
+    }
+}
+
 fn new_game(core: &Core, args: &Value) -> Result<Value> {
     let length: usize = arg(args, "length")?;
     if !(MIN_WORD..=MAX_LETTERS).contains(&length) {
@@ -153,6 +176,7 @@ fn new_game(core: &Core, args: &Value) -> Result<Value> {
     let mut game =
         pick.unwrap_or_else(|| Game::dealt(String::new(), candidates[rng.below(candidates.len())], &dictionary, &mut rng));
     game.id = rng.id();
+    game.lay_out(limits(args), &mut rng);
     *core.rng() = rng;
     core.start_anagram(game)
 }
@@ -162,7 +186,7 @@ fn enter(core: &Core, args: &Value) -> Result<Value> {
     let dictionary = core.dictionary(args)?;
     let mut rng = core.rng().clone();
     let id = rng.id();
-    let game = Game::entered(id, &letters, &dictionary, &mut rng)?;
+    let game = Game::entered(id, &letters, &dictionary, limits(args), &mut rng)?;
     *core.rng() = rng;
     core.start_anagram(game)
 }

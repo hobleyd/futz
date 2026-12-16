@@ -7,8 +7,10 @@ struct AnagramCatalog: Codable, Equatable, Sendable {
         let length: Int
         /// Puzzles finished, by finding every word or showing them.
         let played: Int
-        /// Finished by finding every word.
+        /// Finished by finding every word in the crossword.
         let completed: Int
+        /// The highest score, if there's been one.
+        let bestScore: Int?
         var id: Int { length }
     }
     let lengths: [Length]
@@ -19,14 +21,38 @@ struct AnagramCatalog: Codable, Equatable, Sendable {
     let maxLetters: Int
 }
 
-/// A puzzle (core/src/anagram/game.rs): the letters and a slot for every
-/// word they make, shortest first.
+/// A puzzle (core/src/anagram/game.rs): the letters, a slot for every word
+/// they make (shortest first), and as many of them as fit laid out as a
+/// crossword. Finding every word in the crossword completes it.
 struct AnagramGame: Codable, Equatable, Sendable {
     struct Word: Codable, Hashable, Sendable {
         let length: Int
         /// Once found, or once the puzzle's over.
         let word: String?
         let found: Bool
+        let inGrid: Bool
+        /// A point a letter, two if it isn't in the crossword.
+        let points: Int
+    }
+    /// A word in the crossword.
+    struct Entry: Codable, Hashable, Sendable {
+        let row: Int
+        let col: Int
+        let across: Bool
+        let length: Int
+        /// Once found, or once the puzzle's over.
+        let word: String?
+        let found: Bool
+
+        /// Each letter's (row, col).
+        var cells: [(row: Int, col: Int)] {
+            (0..<length).map { across ? (row, col + $0) : (row + $0, col) }
+        }
+    }
+    struct Grid: Codable, Equatable, Sendable {
+        let rows: Int
+        let cols: Int
+        let entries: [Entry]
     }
     let id: String
     let letters: String
@@ -37,6 +63,11 @@ struct AnagramGame: Codable, Equatable, Sendable {
     let words: [Word]
     let found: Int
     let total: Int
+    let grid: Grid
+    /// Words in the crossword found, and how many there are.
+    let gridFound: Int
+    let gridTotal: Int
+    let score: Int
     let finished: Bool
     let revealed: Bool
 }

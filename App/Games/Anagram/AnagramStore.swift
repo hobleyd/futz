@@ -20,6 +20,8 @@ final class AnagramStore {
     private(set) var lastFound: String?
     var error: String?
     private(set) var busy = false
+    /// How big a new puzzle's crossword can be, from the size of the screen.
+    var gridLimits = GridLimits.phone
 
     struct Feedback: Equatable {
         let word: String
@@ -58,13 +60,13 @@ final class AnagramStore {
     /// Deals the letters of a random word `length` long.
     @discardableResult
     func start(length: Int) async -> Bool {
-        await replaceGame { try await self.service.newGame(length: length) }
+        await replaceGame { try await self.service.newGame(length: length, grid: self.gridLimits) }
     }
 
     /// A puzzle from your own letters.
     @discardableResult
     func enter(letters: String) async -> Bool {
-        await replaceGame { try await self.service.enter(letters: letters) }
+        await replaceGame { try await self.service.enter(letters: letters, grid: self.gridLimits) }
     }
 
     private func replaceGame(_ make: @escaping () async throws -> AnagramGame) async -> Bool {

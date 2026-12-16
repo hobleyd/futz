@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Playing a puzzle: every word to find above, shortest first and in as many
-/// columns as fit; the word being traced; and the wheel of letters.
+/// Playing a puzzle: the crossword at the top, the words that didn't fit in
+/// it below (worth double), the word being traced, and the wheel of letters.
 struct AnagramGameView: View {
     @Bindable var store: AnagramStore
     @Environment(\.dismiss) private var dismiss
@@ -54,13 +54,49 @@ struct AnagramGameView: View {
         }
     }
 
+    // The space each part takes, for working out how big a crossword fits.
+    private static let wheelHeight: CGFloat = 270
+    private static let traceHeight: CGFloat = 44
+    private static let shelfMinHeight: CGFloat = 96
+    private static let smallestCell: CGFloat = 25
+
+    /// How big a crossword fits on a page `size` (the screen less its bars)
+    /// with room for the other words and the wheel.
+    static func gridLimits(for size: CGSize) -> GridLimits {
+        let width = size.width - 20 - 12
+        let height = size.height - wheelHeight - 8 - traceHeight - shelfMinHeight - 4 - 12 - 8
+        return GridLimits(cols: max(8, Int(width / smallestCell)), rows: max(4, Int(height / smallestCell)))
+    }
+
     private func content(_ game: AnagramGame) -> some View {
-        VStack(spacing: 0) {
-            WordList(words: game.words, finished: game.finished, highlight: store.lastFound, scrollToken: store.feedback?.id,
-                     onDefine: { defining = DefinedWord(word: $0) })
+        let extras = game.words.filter { !$0.inGrid }
+        return VStack(spacing: 0) {
+            CrosswordView(grid: game.grid, highlight: store.lastFound, onDefine: { defining = DefinedWord(word: $0) })
+                .padding(6)
                 .libraryCard(cornerRadius: 4)
                 .padding(.horizontal, 10)
                 .padding(.top, 4)
+                .layoutPriority(1)
+            if !extras.isEmpty {
+                VStack(spacing: 0) {
+                    HStack(spacing: 6) {
+                        Text("OFF THE SHELF").font(Library.serif(12, bold: true)).tracking(1.5).foregroundStyle(Library.mahogany)
+                        Text("· \(extras.filter(\.found).count) of \(extras.count) · double points")
+                            .font(Library.serif(12, italic: true)).foregroundStyle(Library.faded)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 8)
+                    WordList(words: extras, finished: game.finished, highlight: store.lastFound, scrollToken: store.feedback?.id,
+                             onDefine: { defining = DefinedWord(word: $0) })
+                }
+                .frame(minHeight: Self.shelfMinHeight, maxHeight: .infinity, alignment: .top)
+                .libraryCard(cornerRadius: 4)
+                .padding(.horizontal, 10)
+                .padding(.top, 8)
+            } else {
+                Spacer(minLength: 0)
+            }
             if game.finished {
                 FinishedCard(game: game,
                              onAnother: { Task { await store.start(length: game.letters.count) } },
@@ -68,13 +104,13 @@ struct AnagramGameView: View {
                     .padding()
             } else {
                 traceLine
-                    .frame(height: 44)
+                    .frame(height: Self.traceHeight)
                 LetterWheel(letters: store.letters, order: store.order,
                             onTrace: { traced = $0 },
                             onWord: { word in Task { await store.guess(word) } },
                             onShuffle: { store.shuffle() })
-                    .frame(maxWidth: 340)
-                    .frame(height: 300)
+                    .frame(maxWidth: 320)
+                    .frame(height: Self.wheelHeight)
                     .padding(.horizontal)
                     .padding(.bottom, 8)
             }
@@ -93,11 +129,11 @@ struct AnagramGameView: View {
                 .font(Library.serif(18, bold: true))
                 .foregroundStyle(Library.ink)
             if let game = store.game {
-                Text("\(game.found) of \(game.total) shelved")
+                Text("\(game.gridFound) of \(game.gridTotal) shelved · \(game.score) points")
                     .font(Library.serif(13, italic: true).monospacedDigit())
                     .foregroundStyle(Library.faded)
                     .contentTransition(.numericText())
-                    .animation(.snappy, value: game.found)
+                    .animation(.snappy, value: game.score)
             }
         }
     }
@@ -133,7 +169,12 @@ struct AnagramGameView: View {
 
     private func message(_ f: AnagramStore.Feedback) -> String {
         switch f.result {
-        case .found: "\(f.word), shelved"
+        case .found:
+            if let w = store.game?.words.first(where: { $0.word == f.word.lowercased() }) {
+                w.inGrid ? "\(f.word), shelved · +\(w.points)" : "\(f.word), off the shelf · +\(w.points)"
+            } else {
+                "\(f.word), shelved"
+            }
         case .alreadyFound: "\(f.word) is already on the shelf"
         case .tooShort: "Shh! At least \(store.catalog?.minWord ?? 3) letters"
         case .notTheLetters: "\(f.word) isn't in these letters"
@@ -269,16 +310,19 @@ private struct FinishedCard: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            Text(game.revealed ? "You shelved \(game.found) of \(game.total)" : "Every volume shelved!")
+            Text(game.revealed ? "You shelved \(game.gridFound) of \(game.gridTotal)" : "Every volume shelved!")
                 .font(Library.serif(24, bold: true))
                 .foregroundStyle(Library.ink)
+            Text("\(game.score) points · \(game.found) of \(game.total) words")
+                .font(Library.serif(16, bold: true).monospacedDigit())
+                .foregroundStyle(Library.leather)
             if let word = game.sourceWord {
                 (Text("The letters spell ").font(Library.serif(16, italic: true))
                     + Text(word.uppercased()).font(Library.serif(16, bold: true)))
                     .foregroundStyle(Library.faded)
             }
-            if game.revealed && game.found < game.total {
-                Text("The words in red were overdue.")
+            if game.found < game.total {
+                Text(game.revealed ? "The words in red were overdue." : "The words in red got away.")
                     .font(Library.serif(14, italic: true))
                     .foregroundStyle(Library.stamp)
             }

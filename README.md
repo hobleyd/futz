@@ -44,12 +44,17 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
 - **Pick a length** (4 to 10 letters) and you get the letters of a random word that long, mixed
   up round a wheel. Drag from letter to letter to spell a word, and drag back onto the letter
   before to take one off. The shuffle button in the middle moves the letters round.
-- **Every word to find is listed** above the wheel: shortest first, then alphabetical, a box per
-  letter until you find it, in as many columns as fit. A word you find scrolls into view and
-  lights up.
+- **The words make a crossword** above the wheel. The longest word goes across, then as many of
+  the rest as fit on the screen cross it, longest first. A tile per letter stays blank until you
+  find a word through it, so each word you find gives you letters of the ones it crosses. Find
+  every word in the crossword to finish the puzzle.
+- **The words that don't fit are listed below it**, "off the shelf": shortest first, a dash per
+  letter until you find it. A word you find scrolls into view and lights up.
+- **Scoring:** a word scores a point a letter, or two a letter if it's off the shelf. Each length
+  keeps your best score.
 - **Or bring your own letters** (up to 15), e.g. a Scrabble rack, and find every word in them.
 - **Show Every Word** ends the puzzle and shows the ones you missed in red. Each length counts
-  the puzzles you've played and how many you found every word in.
+  the puzzles you've played and how many you finished the crossword of.
 - **The dictionary is Collins Scrabble Words**: the SharpBlue dictionary's list (CSW15, plus
   words dropped from CSW12 it kept), with the words CSW19 and CSW24 added, 281,558 in all.
   Words of 3 letters or more count.

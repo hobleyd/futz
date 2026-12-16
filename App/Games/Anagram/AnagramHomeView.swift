@@ -40,7 +40,7 @@ struct AnagramHomeView: View {
                 if let game = store.inProgress {
                     Button { navigator.path.append(.anagramGame) } label: {
                         Bookmark(title: "Return to your reading",
-                                 detail: "\(game.source == "entered" ? "Your letters" : "\(game.letters.count) letters") · \(game.found) of \(game.total) found")
+                                 detail: "\(game.source == "entered" ? "Your letters" : "\(game.letters.count) letters") · \(game.gridFound) of \(game.gridTotal) shelved · \(game.score) points")
                     }
                     .buttonStyle(.plain)
                 }
@@ -52,7 +52,7 @@ struct AnagramHomeView: View {
                     } else {
                         ProgressView().frame(maxWidth: .infinity).padding()
                     }
-                    Text("Open a drawer for the letters of a word that long, mixed up. Every word of \(store.catalog?.minWord ?? 3) letters or more in them counts.")
+                    Text("Open a drawer for the letters of a word that long, mixed up. Fill in the crossword of the words they make to finish; a word that's not in it scores double.")
                         .font(Library.serif(14, italic: true))
                         .foregroundStyle(Library.faded)
                 }
@@ -69,6 +69,7 @@ struct AnagramHomeView: View {
             }
             .padding()
         }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { store.gridLimits = AnagramGameView.gridLimits(for: $0) }
         .libraryScreen()
         .navigationTitle("Anagrams")
         .navigationBarTitleDisplayMode(.inline)
@@ -247,6 +248,7 @@ private struct Drawer: View {
         guard length.played > 0 else { return "unopened" }
         var text = "\(length.played) read"
         if length.completed > 0 { text += " · \(length.completed) complete" }
+        if let best = length.bestScore { text += " · best \(best)" }
         return text
     }
 }

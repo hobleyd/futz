@@ -86,9 +86,14 @@ final class EngineContractTests: XCTestCase {
         XCTAssertEqual(catalog.lengths.map(\.length), Array(4...10))
         XCTAssertGreaterThan(catalog.dictionarySize, 280_000)
 
-        let game = try await anagrams.newGame(length: 6)
+        let game = try await anagrams.newGame(length: 6, grid: GridLimits(cols: 10, rows: 6))
         XCTAssertEqual(game.letters.count, 6)
         XCTAssertEqual(game.words.count, game.total)
+        XCTAssertLessThanOrEqual(game.grid.cols, 10)
+        XCTAssertLessThanOrEqual(game.grid.rows, 6)
+        XCTAssertEqual(game.grid.entries.count, game.gridTotal)
+        XCTAssertEqual(game.grid.entries.first?.length, 6, "the longest word first")
+        XCTAssertEqual(game.words.filter(\.inGrid).count, game.gridTotal)
         XCTAssertTrue(game.words.allSatisfy { $0.word == nil })
         let current = try await anagrams.current()
         XCTAssertEqual(current?.id, game.id)
@@ -100,11 +105,12 @@ final class EngineContractTests: XCTestCase {
         XCTAssertNotNil(over.sourceWord)
         XCTAssertTrue(over.words.allSatisfy { $0.word != nil })
 
-        let own = try await anagrams.enter(letters: "cat")
+        let own = try await anagrams.enter(letters: "cat", grid: .phone)
         XCTAssertEqual(own.source, "entered")
         let hit = try await anagrams.guess("act")
         XCTAssertEqual(hit.result, .found)
         XCTAssertEqual(hit.game.words.first { $0.found }?.word, "act")
+        XCTAssertEqual(hit.game.score, 3, "act and cat cross, so act's in the grid")
     }
 
     func testAMadLabRack() async throws {

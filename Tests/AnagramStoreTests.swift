@@ -44,13 +44,25 @@ final class AnagramStoreTests: XCTestCase {
         XCTAssertNil(store.lastFound)
     }
 
-    func testFindingEveryWordFinishesThePuzzle() async {
+    func testFindingTheCrosswordsWordsFinishesThePuzzle() async {
         let (store, fake) = await store()
-        for w in AnagramGame.sampleWords { await store.guess(w.uppercased()) }
+        await store.guess("TEA")
+        XCTAssertEqual(store.game?.score, 6, "off the grid: double")
+        XCTAssertEqual(store.game?.finished, false)
+        for w in AnagramGame.sampleGrid { await store.guess(w.uppercased()) }
         XCTAssertEqual(store.game?.finished, true)
+        XCTAssertEqual(store.game?.score, 12)
         XCTAssertNil(store.inProgress)
         await store.guess("ATE")
         XCTAssertEqual(fake.guesses.count, 3, "nothing more once it's over")
+    }
+
+    func testANewPuzzleAsksForACrosswordThatFits() async {
+        let (store, fake) = await store()
+        store.gridLimits = GridLimits(cols: 11, rows: 7)
+        await store.start(length: 5)
+        await store.enter(letters: "rack")
+        XCTAssertEqual(fake.limits, [GridLimits(cols: 11, rows: 7), GridLimits(cols: 11, rows: 7)])
     }
 
     func testRevealShowsEveryWord() async {

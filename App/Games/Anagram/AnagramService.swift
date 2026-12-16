@@ -5,12 +5,21 @@ import Foundation
 protocol AnagramService: Sendable {
     func catalog() async throws -> AnagramCatalog
     func current() async throws -> AnagramGame?
-    func newGame(length: Int) async throws -> AnagramGame
-    func enter(letters: String) async throws -> AnagramGame
+    /// `grid` is the most cells the crossword can be across and down.
+    func newGame(length: Int, grid: GridLimits) async throws -> AnagramGame
+    func enter(letters: String, grid: GridLimits) async throws -> AnagramGame
     func guess(_ word: String) async throws -> AnagramGuessResult
     func reveal() async throws -> AnagramGame
     func abandon() async throws
     func define(_ word: String) async throws -> WordDefinition
+}
+
+/// The most cells a puzzle's crossword can be across and down: what fits on
+/// the screen.
+struct GridLimits: Equatable, Sendable {
+    var cols: Int
+    var rows: Int
+    static let phone = GridLimits(cols: 14, rows: 10)
 }
 
 /// `AnagramService` over the Rust engine (`anagram.*` in core/src/api/anagram.rs).
@@ -38,12 +47,14 @@ struct EngineAnagramService: AnagramService {
         try await engine.call("anagram.current", [:], as: AnagramGame?.self)
     }
 
-    func newGame(length: Int) async throws -> AnagramGame {
-        try await engine.call("anagram.new", withDictionary(["length": length]), as: AnagramGame.self)
+    func newGame(length: Int, grid: GridLimits) async throws -> AnagramGame {
+        try await engine.call("anagram.new", withDictionary(["length": length, "cols": grid.cols, "rows": grid.rows]),
+                              as: AnagramGame.self)
     }
 
-    func enter(letters: String) async throws -> AnagramGame {
-        try await engine.call("anagram.enter", withDictionary(["letters": letters]), as: AnagramGame.self)
+    func enter(letters: String, grid: GridLimits) async throws -> AnagramGame {
+        try await engine.call("anagram.enter", withDictionary(["letters": letters, "cols": grid.cols, "rows": grid.rows]),
+                              as: AnagramGame.self)
     }
 
     func guess(_ word: String) async throws -> AnagramGuessResult {

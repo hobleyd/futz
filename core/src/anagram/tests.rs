@@ -1,3 +1,4 @@
+use super::crossword::{lay_out, Crossword, Limits};
 use super::dictionary::Dictionary;
 use super::game::{Game, Guess};
 use crate::rng::Rng;
@@ -50,6 +51,7 @@ fn words_from_finds_every_word_shortest_first() {
 fn a_puzzle_from_start_to_finish() {
     let mut rng = Rng::seeded(1);
     let mut game = Game::dealt("x".into(), "stare", dictionary(), &mut rng);
+    game.lay_out(Limits::default(), &mut rng);
     assert_ne!(game.letters, "stare");
     let mut sorted: Vec<u8> = game.letters.bytes().collect();
     sorted.sort();
@@ -66,18 +68,128 @@ fn a_puzzle_from_start_to_finish() {
     assert_eq!(view.words.iter().filter_map(|w| w.word.as_deref()).collect::<Vec<_>>(), ["tea"]);
     assert!(view.source_word.is_none());
 
-    for w in game.words.clone() {
-        game.guess(&w);
+    // The crossword's words complete it; the rest only score.
+    let grid: Vec<String> = game.grid.placements.iter().map(|p| p.word.clone()).collect();
+    let (last, before) = grid.split_last().unwrap();
+    for w in before {
+        game.guess(w);
     }
+    assert!(!game.finished());
+    game.guess(last);
     assert!(game.completed());
     let view = game.view();
     assert!(view.finished && !view.revealed);
+    assert_eq!(view.grid_found, view.grid_total);
     assert_eq!(view.source_word.as_deref(), Some("stare"));
 }
 
 #[test]
+fn words_score_a_point_a_letter_or_two_off_the_grid() {
+    let mut rng = Rng::seeded(4);
+    let mut game = Game::dealt("x".into(), "plates", dictionary(), &mut rng);
+    game.lay_out(Limits { cols: 6, rows: 3 }, &mut rng);
+    let on = game.grid.placements[0].word.clone();
+    let off = game.words.iter().find(|w| !game.grid.contains(w)).expect("a word that doesn't fit").clone();
+    game.guess(&on);
+    game.guess(&off);
+    assert_eq!(game.score(), on.len() + off.len() * 2);
+    let view = game.view();
+    assert_eq!(view.score, game.score());
+    let off_view = view.words.iter().find(|w| w.word.as_deref() == Some(off.as_str())).unwrap();
+    assert!(!off_view.in_grid);
+    assert_eq!(off_view.points, off.len() * 2);
+}
+
+/// Checks `grid` is a proper crossword of some of `words`: every run of two
+/// or more letters is one of its words, they all join up, and it fits.
+fn check_crossword(grid: &Crossword, words: &[String], limits: Limits) {
+    assert!(grid.cols <= limits.cols.max(words.iter().map(String::len).max().unwrap()), "{} cols", grid.cols);
+    assert!(grid.rows <= limits.rows, "{} rows", grid.rows);
+    let mut cells = vec![vec![b'.'; grid.cols]; grid.rows];
+    for p in &grid.placements {
+        assert!(words.contains(&p.word), "{} isn't one of the words", p.word);
+        for ((r, c), ch) in p.cells().zip(p.word.bytes()) {
+            assert!(cells[r][c] == b'.' || cells[r][c] == ch, "{} clashes at {r},{c}", p.word);
+            cells[r][c] = ch;
+        }
+    }
+    let mut runs = Vec::new();
+    for row in &cells {
+        for run in row.split(|&b| b == b'.') {
+            if run.len() > 1 {
+                runs.push((String::from_utf8(run.to_vec()).unwrap(), true));
+            }
+        }
+    }
+    for c in 0..grid.cols {
+        let col: Vec<u8> = cells.iter().map(|row| row[c]).collect();
+        for run in col.split(|&b| b == b'.') {
+            if run.len() > 1 {
+                runs.push((String::from_utf8(run.to_vec()).unwrap(), false));
+            }
+        }
+    }
+    let mut placed: Vec<(String, bool)> = grid.placements.iter().map(|p| (p.word.clone(), p.across)).collect();
+    placed.sort();
+    runs.sort();
+    let picture = cells.iter().map(|r| String::from_utf8(r.clone()).unwrap()).collect::<Vec<_>>().join("\n");
+    assert_eq!(runs, placed, "\n{picture}");
+
+    // Every word crosses into the rest.
+    let mut joined = vec![0usize];
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for (i, p) in grid.placements.iter().enumerate() {
+            if joined.contains(&i) {
+                continue;
+            }
+            let touches = joined.iter().any(|&j| p.cells().any(|a| grid.placements[j].cells().any(|b| a == b)));
+            if touches {
+                joined.push(i);
+                grew = true;
+            }
+        }
+    }
+    assert_eq!(joined.len(), grid.placements.len(), "\n{picture}");
+}
+
+#[test]
+fn the_crossword_starts_with_the_longest_word_and_fits() {
+    for (seed, word) in ["stare", "plates", "strange", "trainees", "abdominal", "personality"].iter().enumerate() {
+        let words: Vec<String> = dictionary().words_from(word, 3).into_iter().map(String::from).collect();
+        let limits = Limits { cols: 12, rows: 9 };
+        let grid = lay_out(&words, limits, &mut Rng::seeded(seed as u64));
+        assert_eq!(grid.placements[0].word.len(), word.len(), "{word}");
+        assert!(grid.placements[0].across);
+        assert!(grid.placements.len() > 3, "{word}: only {} words", grid.placements.len());
+        check_crossword(&grid, &words, limits);
+    }
+}
+
+#[test]
+fn a_tight_grid_holds_fewer_words_longest_first() {
+    let words: Vec<String> = dictionary().words_from("trainees", 3).into_iter().map(String::from).collect();
+    let roomy = lay_out(&words, Limits { cols: 14, rows: 12 }, &mut Rng::seeded(5));
+    let tight = lay_out(&words, Limits { cols: 8, rows: 3 }, &mut Rng::seeded(5));
+    check_crossword(&tight, &words, Limits { cols: 8, rows: 3 });
+    assert!(tight.placements.len() < roomy.placements.len());
+    assert!(tight.rows <= 3 && tight.cols <= 8);
+}
+
+#[test]
+fn a_grid_is_at_least_as_wide_as_the_longest_word() {
+    let words: Vec<String> = dictionary().words_from("personality", 3).into_iter().map(String::from).collect();
+    let grid = lay_out(&words, Limits { cols: 5, rows: 5 }, &mut Rng::seeded(6));
+    assert_eq!(grid.cols.max(11), grid.cols);
+    check_crossword(&grid, &words, Limits { cols: 5, rows: 5 });
+}
+
+#[test]
 fn revealing_shows_every_word() {
-    let mut game = Game::dealt("x".into(), "plates", dictionary(), &mut Rng::seeded(2));
+    let mut rng = Rng::seeded(2);
+    let mut game = Game::dealt("x".into(), "plates", dictionary(), &mut rng);
+    game.lay_out(Limits::default(), &mut rng);
     game.guess("tap");
     game.reveal();
     assert!(game.finished() && !game.completed());
@@ -89,12 +201,12 @@ fn revealing_shows_every_word() {
 #[test]
 fn your_own_letters() {
     let mut rng = Rng::seeded(3);
-    let game = Game::entered("x".into(), " Q-u e,e n ", dictionary(), &mut rng).unwrap();
+    let game = Game::entered("x".into(), " Q-u e,e n ", dictionary(), Limits::default(), &mut rng).unwrap();
     assert_eq!(game.letters.len(), 5);
     assert!(game.words.contains(&"queen".to_string()));
-    assert!(Game::entered("x".into(), "ab", dictionary(), &mut rng).is_err());
-    assert!(Game::entered("x".into(), "qqqx", dictionary(), &mut rng).is_err());
-    assert!(Game::entered("x".into(), &"e".repeat(16), dictionary(), &mut rng).is_err());
+    assert!(Game::entered("x".into(), "ab", dictionary(), Limits::default(), &mut rng).is_err());
+    assert!(Game::entered("x".into(), "qqqx", dictionary(), Limits::default(), &mut rng).is_err());
+    assert!(Game::entered("x".into(), &"e".repeat(16), dictionary(), Limits::default(), &mut rng).is_err());
 }
 
 mod definitions {

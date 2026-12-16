@@ -3,9 +3,11 @@
 //!
 //! - `dictionary`: the SharpBlue dictionary (dict.db): the word list (Collins
 //!   Scrabble Words), every word a set of letters makes, and definitions
+//! - `crossword`: laying a puzzle's words out as a crossword
 //! - `definitions`: reading dict.db's words and definitions
 //! - `game`: a puzzle in play: the letters, the words to find, what's found
 
+pub mod crossword;
 pub mod definitions;
 pub mod dictionary;
 pub mod game;

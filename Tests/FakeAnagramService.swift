@@ -9,6 +9,8 @@ final class FakeAnagramService: AnagramService, @unchecked Sendable {
     var game: AnagramGame
     /// What a guess comes to; by default, found if it's one of the game's words.
     var answer: ((String) -> AnagramGuess)?
+    /// The grid limits each new puzzle was asked for.
+    private(set) var limits: [GridLimits] = []
 
     init(game: AnagramGame = .sample()) {
         self.game = game
@@ -17,14 +19,18 @@ final class FakeAnagramService: AnagramService, @unchecked Sendable {
     var guesses: [String] { lock.withLock { _guesses } }
 
     func catalog() async throws -> AnagramCatalog {
-        AnagramCatalog(lengths: [.init(length: 5, played: 0, completed: 0)], inProgress: true,
+        AnagramCatalog(lengths: [.init(length: 5, played: 0, completed: 0, bestScore: nil)], inProgress: true,
                        dictionarySize: 10, minWord: 3, maxLetters: 15)
     }
 
     func current() async throws -> AnagramGame? { game }
-    func newGame(length: Int) async throws -> AnagramGame { game }
+    func newGame(length: Int, grid: GridLimits) async throws -> AnagramGame {
+        lock.withLock { limits.append(grid) }
+        return game
+    }
 
-    func enter(letters: String) async throws -> AnagramGame {
+    func enter(letters: String, grid: GridLimits) async throws -> AnagramGame {
+        lock.withLock { limits.append(grid) }
         if letters.count < 3 { throw EngineError(code: nil, message: "Type at least 3 letters.") }
         return game
     }
@@ -50,12 +56,25 @@ final class FakeAnagramService: AnagramService, @unchecked Sendable {
 
 extension AnagramGame {
     static let sampleWords = ["ate", "eat", "tea"]
+    /// The crossword: EAT across, ATE down through its A, TEA left over.
+    static let sampleGrid = ["eat", "ate"]
 
     static func sample(found: [String] = [], revealed: Bool = false) -> AnagramGame {
-        let finished = revealed || found.count == sampleWords.count
-        let words = sampleWords.map { Word(length: 3, word: found.contains($0) || finished ? $0 : nil, found: found.contains($0)) }
+        let finished = revealed || sampleGrid.allSatisfy(found.contains)
+        let shown = { (w: String) in found.contains(w) || finished ? w : nil }
+        let words = sampleWords.map {
+            Word(length: 3, word: shown($0), found: found.contains($0), inGrid: sampleGrid.contains($0),
+                 points: sampleGrid.contains($0) ? 3 : 6)
+        }
+        let grid = Grid(rows: 3, cols: 3, entries: [
+            Entry(row: 0, col: 0, across: true, length: 3, word: shown("eat"), found: found.contains("eat")),
+            Entry(row: 0, col: 1, across: false, length: 3, word: shown("ate"), found: found.contains("ate")),
+        ])
+        let score = words.filter(\.found).map(\.points).reduce(0, +)
         return AnagramGame(id: "a1", letters: "tae", source: "dealt", sourceWord: finished ? "eat" : nil, words: words,
-                           found: found.count, total: sampleWords.count, finished: finished, revealed: revealed)
+                           found: found.count, total: sampleWords.count, grid: grid,
+                           gridFound: sampleGrid.filter(found.contains).count, gridTotal: sampleGrid.count, score: score,
+                           finished: finished, revealed: revealed)
     }
 
     func finding(_ word: String) -> AnagramGame {
