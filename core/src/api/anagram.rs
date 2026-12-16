@@ -9,6 +9,8 @@
 //! `cols` and `rows` are the most cells the crossword can be across and down
 //! (what fits on the screen); without them it's a phone's worth.
 //! - `anagram.guess {word}`: `{result, game}`
+//! - `anagram.show_letter {row, col}`: shows the crossword's letter in that
+//!   cell, for 5 points
 //! - `anagram.reveal`: shows every word, ending the puzzle
 //! - `anagram.abandon`
 //! - `anagram.define {word}`: what a word means
@@ -44,6 +46,7 @@ pub fn handle(core: &Core, method: &str, args: &Value) -> Option<Result<Value>> 
         "new" => new_game(core, args),
         "enter" => enter(core, args),
         "guess" => guess(core, args),
+        "show_letter" => show_letter(core, args),
         "reveal" => core.with_anagram(Game::reveal).map(|(_, g)| json!(g.view())),
         "abandon" => core.db().clear(GAME).map(|_| Value::Null),
         "define" => define(core, args),
@@ -195,6 +198,14 @@ fn guess(core: &Core, args: &Value) -> Result<Value> {
     let word: String = arg(args, "word")?;
     let (result, game) = core.with_anagram(|g| g.guess(&word))?;
     Ok(json!({ "result": result, "game": game.view() }))
+}
+
+fn show_letter(core: &Core, args: &Value) -> Result<Value> {
+    let row: usize = arg(args, "row")?;
+    let col: usize = arg(args, "col")?;
+    let (shown, game) = core.with_anagram(|g| g.show_letter(row, col))?;
+    shown?;
+    Ok(json!(game.view()))
 }
 
 fn define(core: &Core, args: &Value) -> Result<Value> {

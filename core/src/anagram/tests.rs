@@ -92,12 +92,36 @@ fn words_score_a_point_a_letter_or_two_off_the_grid() {
     let off = game.words.iter().find(|w| !game.grid.contains(w)).expect("a word that doesn't fit").clone();
     game.guess(&on);
     game.guess(&off);
-    assert_eq!(game.score(), on.len() + off.len() * 2);
+    assert_eq!(game.score(), (on.len() + off.len() * 2) as i64);
     let view = game.view();
     assert_eq!(view.score, game.score());
     let off_view = view.words.iter().find(|w| w.word.as_deref() == Some(off.as_str())).unwrap();
     assert!(!off_view.in_grid);
     assert_eq!(off_view.points, off.len() * 2);
+}
+
+#[test]
+fn showing_a_letter_costs_five_points() {
+    let mut rng = Rng::seeded(7);
+    let mut game = Game::dealt("x".into(), "plates", dictionary(), &mut rng);
+    game.lay_out(Limits::default(), &mut rng);
+    let first = game.grid.placements[0].clone();
+    game.show_letter(first.row, first.col).unwrap();
+    assert_eq!(game.score(), -5, "a score can go below nothing");
+    game.show_letter(first.row, first.col).unwrap();
+    assert_eq!(game.score(), -5, "showing it again is free");
+    let view = game.view();
+    assert_eq!(view.grid.shown.len(), 1);
+    assert_eq!(view.grid.shown[0].letter, first.word[..1]);
+
+    game.guess(&first.word);
+    let (r, c) = first.cells().nth(1).unwrap();
+    game.show_letter(r, c).unwrap();
+    assert_eq!(game.score(), first.word.len() as i64 - 5, "a letter you've found is free");
+
+    assert!(game.show_letter(game.grid.rows + 3, 0).is_err(), "off the grid");
+    game.reveal();
+    assert!(game.show_letter(first.row, first.col).is_err(), "it's over");
 }
 
 /// Checks `grid` is a proper crossword of some of `words`: every run of two

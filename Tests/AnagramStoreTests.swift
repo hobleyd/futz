@@ -60,6 +60,15 @@ final class AnagramStoreTests: XCTestCase {
         XCTAssertEqual(fake.guesses.count, 3, "nothing more once it's over")
     }
 
+    func testShowingALetterAsksTheEngine() async {
+        let (store, fake) = await store()
+        await store.showLetter(row: 2, col: 1)
+        XCTAssertEqual(fake.shownCells, [[2, 1]])
+        await store.reveal()
+        await store.showLetter(row: 1, col: 1)
+        XCTAssertEqual(fake.shownCells.count, 1, "not once it's over")
+    }
+
     func testANewPuzzleAsksForACrosswordThatFits() async {
         let (store, fake) = await store()
         store.gridLimits = GridLimits(cols: 11, rows: 7)

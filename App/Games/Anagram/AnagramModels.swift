@@ -49,10 +49,17 @@ struct AnagramGame: Codable, Equatable, Sendable {
             (0..<length).map { across ? (row, col + $0) : (row + $0, col) }
         }
     }
+    /// A letter the player paid to see.
+    struct Shown: Codable, Hashable, Sendable {
+        let row: Int
+        let col: Int
+        let letter: String
+    }
     struct Grid: Codable, Equatable, Sendable {
         let rows: Int
         let cols: Int
         let entries: [Entry]
+        let shown: [Shown]
     }
     let id: String
     let letters: String
@@ -67,6 +74,7 @@ struct AnagramGame: Codable, Equatable, Sendable {
     /// Words in the crossword found, and how many there are.
     let gridFound: Int
     let gridTotal: Int
+    /// Can go below nothing: each letter shown costs 5.
     let score: Int
     let finished: Bool
     let revealed: Bool

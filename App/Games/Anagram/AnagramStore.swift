@@ -137,6 +137,16 @@ final class AnagramStore {
         }
     }
 
+    /// Shows the crossword's letter at (row, col), for 5 points.
+    func showLetter(row: Int, col: Int) async {
+        guard game?.finished == false else { return }
+        do {
+            game = try await service.showLetter(row: row, col: col)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
     /// Shows every word, which ends the puzzle.
     func reveal() async {
         guard game?.finished == false else { return }

@@ -3,13 +3,17 @@
 //! so far. Saved as JSON after every guess.
 //!
 //! Finding every word in the crossword completes the puzzle. A word scores a
-//! point a letter, or two a letter if it isn't in the crossword.
+//! point a letter, or two a letter if it isn't in the crossword. Showing a
+//! letter in the crossword costs `LETTER_COST` points.
 
 use super::crossword::{lay_out, Crossword, Limits};
 use super::dictionary::{letter_counts, makes, Dictionary};
 use super::MIN_WORD;
 use crate::error::{Error, Result};
 use crate::rng::Rng;
+
+/// What showing a letter in the crossword takes off the score.
+pub const LETTER_COST: i64 = 5;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,6 +43,9 @@ pub struct Game {
     /// get one when they're loaded.
     #[serde(default)]
     pub grid: Crossword,
+    /// Crossword cells (row, col) whose letter the player asked to see.
+    #[serde(default)]
+    pub shown: Vec<(usize, usize)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -75,11 +82,20 @@ pub struct EntryView {
     pub found: bool,
 }
 
+/// A letter the player asked to see.
+#[derive(Debug, Clone, Serialize)]
+pub struct ShownView {
+    pub row: usize,
+    pub col: usize,
+    pub letter: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct GridView {
     pub rows: usize,
     pub cols: usize,
     pub entries: Vec<EntryView>,
+    pub shown: Vec<ShownView>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -96,7 +112,8 @@ pub struct GameView {
     /// Words in the crossword found, and how many there are.
     pub grid_found: usize,
     pub grid_total: usize,
-    pub score: usize,
+    /// Can be below nothing, if letters shown cost more than words found.
+    pub score: i64,
     pub finished: bool,
     pub revealed: bool,
 }
@@ -131,6 +148,7 @@ impl Game {
             found: Vec::new(),
             revealed: false,
             grid: Crossword::default(),
+            shown: Vec::new(),
         }
     }
 
@@ -161,6 +179,7 @@ impl Game {
             found: Vec::new(),
             revealed: false,
             grid: Crossword::default(),
+            shown: Vec::new(),
         };
         game.lay_out(limits, rng);
         Ok(game)
@@ -188,8 +207,36 @@ impl Game {
         if self.grid.contains(word) { word.len() } else { word.len() * 2 }
     }
 
-    pub fn score(&self) -> usize {
-        self.found.iter().map(|w| self.points(w)).sum()
+    pub fn score(&self) -> i64 {
+        let words: usize = self.found.iter().map(|w| self.points(w)).sum();
+        words as i64 - LETTER_COST * self.shown.len() as i64
+    }
+
+    /// The crossword's letter at (row, col), if there's one there.
+    fn letter_at(&self, row: usize, col: usize) -> Option<u8> {
+        self.grid.placements.iter().find_map(|p| {
+            p.cells().zip(p.word.bytes()).find(|&(at, _)| at == (row, col)).map(|(_, ch)| ch)
+        })
+    }
+
+    /// Whether a word through (row, col) has been found.
+    fn known(&self, row: usize, col: usize) -> bool {
+        self.grid.placements.iter().any(|p| self.found.contains(&p.word) && p.cells().any(|at| at == (row, col)))
+    }
+
+    /// Shows the crossword's letter at (row, col), for `LETTER_COST`. A
+    /// letter already showing is free.
+    pub fn show_letter(&mut self, row: usize, col: usize) -> Result<()> {
+        if self.finished() {
+            return Err(Error::new("The puzzle's over."));
+        }
+        if self.letter_at(row, col).is_none() {
+            return Err(Error::new("There's no letter there."));
+        }
+        if !self.known(row, col) && !self.shown.contains(&(row, col)) {
+            self.shown.push((row, col));
+        }
+        Ok(())
     }
 
     pub fn guess(&mut self, text: &str) -> Guess {
@@ -258,7 +305,19 @@ impl Game {
             words,
             found: self.found.len(),
             total: self.words.len(),
-            grid: GridView { rows: self.grid.rows, cols: self.grid.cols, entries },
+            grid: GridView {
+                rows: self.grid.rows,
+                cols: self.grid.cols,
+                entries,
+                shown: self
+                    .shown
+                    .iter()
+                    .filter_map(|&(row, col)| {
+                        let letter = self.letter_at(row, col)?;
+                        Some(ShownView { row, col, letter: (letter as char).to_string() })
+                    })
+                    .collect(),
+            },
             grid_found: self.grid_found(),
             grid_total: self.grid.placements.len(),
             score: self.score(),

@@ -9,6 +9,8 @@ protocol AnagramService: Sendable {
     func newGame(length: Int, grid: GridLimits) async throws -> AnagramGame
     func enter(letters: String, grid: GridLimits) async throws -> AnagramGame
     func guess(_ word: String) async throws -> AnagramGuessResult
+    /// Shows the crossword's letter at (row, col), for 5 points.
+    func showLetter(row: Int, col: Int) async throws -> AnagramGame
     func reveal() async throws -> AnagramGame
     func abandon() async throws
     func define(_ word: String) async throws -> WordDefinition
@@ -59,6 +61,10 @@ struct EngineAnagramService: AnagramService {
 
     func guess(_ word: String) async throws -> AnagramGuessResult {
         try await engine.call("anagram.guess", ["word": word], as: AnagramGuessResult.self)
+    }
+
+    func showLetter(row: Int, col: Int) async throws -> AnagramGame {
+        try await engine.call("anagram.show_letter", ["row": row, "col": col], as: AnagramGame.self)
     }
 
     func reveal() async throws -> AnagramGame {

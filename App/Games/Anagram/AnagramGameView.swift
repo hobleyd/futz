@@ -10,6 +10,8 @@ struct AnagramGameView: View {
     @State private var confirmReveal = false
     /// Showing the words off the shelf in place of the crossword.
     @State private var showingShelf = false
+    /// The arrow's down: the next square tapped shows its letter.
+    @State private var picking = false
     /// The word whose definition is showing.
     @State private var defining: DefinedWord?
 
@@ -81,7 +83,12 @@ struct AnagramGameView: View {
                         .frame(maxHeight: .infinity, alignment: .top)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 } else {
-                    CrosswordView(grid: game.grid, highlight: store.lastFound, onDefine: { defining = DefinedWord(word: $0) })
+                    CrosswordView(grid: game.grid, highlight: store.lastFound, picking: picking && !game.finished,
+                                  onDefine: { defining = DefinedWord(word: $0) },
+                                  onPick: { row, col in
+                                      picking = false
+                                      Task { await store.showLetter(row: row, col: col) }
+                                  })
                         .padding(6)
                         .transition(.opacity)
                 }
@@ -91,14 +98,26 @@ struct AnagramGameView: View {
             .padding(.top, 4)
             .layoutPriority(1)
             if !onShelf { Spacer(minLength: 0) }
-            if !extras.isEmpty {
-                ShelfBar(game: game, extras: extras, latest: store.lastExtra, showingShelf: onShelf) {
-                    withAnimation(.snappy) { showingShelf.toggle() }
+            HStack(spacing: 8) {
+                if !game.finished {
+                    LetterPicker(active: picking) {
+                        picking.toggle()
+                        if picking { withAnimation(.snappy) { showingShelf = false } }
+                    }
+                    .frame(width: Self.shelfBarHeight)
                 }
-                .frame(height: Self.shelfBarHeight)
-                .padding(.horizontal, 10)
-                .padding(.top, 8)
+                if !extras.isEmpty {
+                    ShelfBar(game: game, extras: extras, latest: store.lastExtra, showingShelf: onShelf) {
+                        picking = false
+                        withAnimation(.snappy) { showingShelf.toggle() }
+                    }
+                } else {
+                    Spacer(minLength: 0)
+                }
             }
+            .frame(height: Self.shelfBarHeight)
+            .padding(.horizontal, 10)
+            .padding(.top, 8)
             if game.finished {
                 FinishedCard(game: game,
                              onAnother: { Task { await store.start(length: game.letters.count) } },
@@ -154,7 +173,12 @@ struct AnagramGameView: View {
     /// The word being traced, or what the last one came to.
     @ViewBuilder
     private var traceLine: some View {
-        if !traced.isEmpty {
+        if picking && traced.isEmpty {
+            Label("Tap a square to show its letter · −5", systemImage: "cursorarrow")
+                .font(Library.serif(17, italic: true))
+                .foregroundStyle(Library.mahogany)
+                .transition(.opacity)
+        } else if !traced.isEmpty {
             Text(traced)
                 .font(Library.serif(32, bold: true))
                 .tracking(4)
@@ -302,6 +326,42 @@ private struct WordCell: View {
         .background(highlighted ? Library.brightGilt.opacity(0.35) : Color.clear, in: RoundedRectangle(cornerRadius: 3))
         .scaleEffect(highlighted ? 1.1 : 1, anchor: .leading)
         .animation(.spring(duration: 0.35, bounce: 0.4), value: highlighted)
+    }
+}
+
+/// The arrow: press it, then tap a square in the crossword to see its letter,
+/// for 5 points. It stays down until you've picked one, or press it again.
+private struct LetterPicker: View {
+    let active: Bool
+    var onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            VStack(spacing: 1) {
+                Image(systemName: active ? "cursorarrow.click" : "cursorarrow")
+                    .font(.system(size: 20, weight: .semibold))
+                Text("−5").font(Library.serif(11, bold: true))
+            }
+            .foregroundStyle(active ? Library.paper : Library.mahogany)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                if active {
+                    RoundedRectangle(cornerRadius: 6).fill(Library.leather)
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(.black.opacity(0.35), lineWidth: 2).blur(radius: 1.5)
+                            .clipShape(RoundedRectangle(cornerRadius: 6)))
+                } else {
+                    Color.clear.libraryCard(cornerRadius: 6)
+                }
+            }
+            .scaleEffect(active ? 0.95 : 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .animation(.snappy(duration: 0.15), value: active)
+        .sensoryFeedback(.selection, trigger: active)
+        .accessibilityLabel("Show a letter")
+        .accessibilityValue(active ? "On" : "Off")
+        .accessibilityHint("Then tap a square in the crossword to see its letter, for 5 points")
     }
 }
 

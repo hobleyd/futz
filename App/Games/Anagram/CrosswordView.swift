@@ -1,13 +1,17 @@
 import SwiftUI
 
 /// The puzzle's crossword: a tile per letter, blank until a word through it
-/// is found. Scales to fit the space it's given. Tap a letter of a word you've
-/// found for its definition.
+/// is found (or shown). Scales to fit the space it's given. Tap a letter of a
+/// word you've found for its definition, or, while `picking`, a blank square
+/// to see its letter.
 struct CrosswordView: View {
     let grid: AnagramGame.Grid
     /// The word just found, to light up.
     let highlight: String?
+    /// Waiting for a square to show the letter of.
+    var picking = false
     var onDefine: (String) -> Void
+    var onPick: (Int, Int) -> Void = { _, _ in }
 
     private static let largestCell: CGFloat = 38
 
@@ -19,6 +23,8 @@ struct CrosswordView: View {
         /// The words through it that are shown, the one just found first.
         var words: [String] = []
         var lit = false
+        /// Shown for points, not found.
+        var bought = false
     }
 
     private var cells: [Int: Cell] {
@@ -40,6 +46,13 @@ struct CrosswordView: View {
                 cells[key] = cell
             }
         }
+        for shown in grid.shown {
+            let key = shown.row * grid.cols + shown.col
+            guard var cell = cells[key], cell.letter == nil else { continue }
+            cell.letter = Character(shown.letter.uppercased())
+            cell.bought = true
+            cells[key] = cell
+        }
         return cells
     }
 
@@ -54,7 +67,13 @@ struct CrosswordView: View {
                     let cell = cells[key]!
                     tile(cell, size: size)
                         .offset(x: CGFloat(key % grid.cols) * size, y: CGFloat(key / grid.cols) * size)
-                        .onTapGesture { if let w = cell.words.first { onDefine(w) } }
+                        .onTapGesture {
+                            if picking {
+                                if cell.letter == nil { onPick(key / grid.cols, key % grid.cols) }
+                            } else if let w = cell.words.first {
+                                onDefine(w)
+                            }
+                        }
                 }
             }
             .frame(width: width, height: height, alignment: .topLeading)
@@ -71,13 +90,14 @@ struct CrosswordView: View {
         let inset = max(1, size * 0.05)
         return ZStack {
             RoundedRectangle(cornerRadius: size * 0.12)
-                .fill(cell.lit ? Library.brightGilt.opacity(0.55) : Library.paper)
+                .fill(cell.lit ? Library.brightGilt.opacity(0.55) : picking && cell.letter == nil ? Library.brightGilt.opacity(0.22) : Library.paper)
             RoundedRectangle(cornerRadius: size * 0.12)
-                .stroke(Library.faded.opacity(0.45), lineWidth: 0.75)
+                .stroke(picking && cell.letter == nil ? Library.gilt : Library.faded.opacity(0.45),
+                        style: StrokeStyle(lineWidth: picking && cell.letter == nil ? 1.25 : 0.75, dash: picking && cell.letter == nil ? [3, 2] : []))
             if let letter = cell.letter {
                 Text(String(letter))
-                    .font(.custom("Baskerville-SemiBold", size: size * 0.62))
-                    .foregroundStyle(cell.found ? Library.ink : Library.stamp)
+                    .font(.custom(cell.bought ? "Baskerville-SemiBoldItalic" : "Baskerville-SemiBold", size: size * 0.62))
+                    .foregroundStyle(cell.bought ? Library.gilt : cell.found ? Library.ink : Library.stamp)
                     .transition(.scale(scale: 0.4).combined(with: .opacity))
             }
         }
@@ -85,6 +105,7 @@ struct CrosswordView: View {
         .frame(width: size, height: size)
         .animation(.spring(duration: 0.35, bounce: 0.4), value: cell.letter)
         .animation(.easeOut(duration: 0.3), value: cell.lit)
+        .animation(.easeOut(duration: 0.2), value: picking)
     }
 
     private var accessibilityText: String {

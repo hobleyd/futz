@@ -11,6 +11,8 @@ final class FakeAnagramService: AnagramService, @unchecked Sendable {
     var answer: ((String) -> AnagramGuess)?
     /// The grid limits each new puzzle was asked for.
     private(set) var limits: [GridLimits] = []
+    /// The cells asked to show a letter of.
+    private(set) var shownCells: [[Int]] = []
 
     init(game: AnagramGame = .sample()) {
         self.game = game
@@ -42,6 +44,11 @@ final class FakeAnagramService: AnagramService, @unchecked Sendable {
         return AnagramGuessResult(result: result, game: game)
     }
 
+    func showLetter(row: Int, col: Int) async throws -> AnagramGame {
+        lock.withLock { shownCells.append([row, col]) }
+        return game
+    }
+
     func reveal() async throws -> AnagramGame {
         game = AnagramGame.sample(found: game.words.compactMap(\.word), revealed: true)
         return game
@@ -69,7 +76,7 @@ extension AnagramGame {
         let grid = Grid(rows: 3, cols: 3, entries: [
             Entry(row: 0, col: 0, across: true, length: 3, word: shown("eat"), found: found.contains("eat")),
             Entry(row: 0, col: 1, across: false, length: 3, word: shown("ate"), found: found.contains("ate")),
-        ])
+        ], shown: [])
         let score = words.filter(\.found).map(\.points).reduce(0, +)
         return AnagramGame(id: "a1", letters: "tae", source: "dealt", sourceWord: finished ? "eat" : nil, words: words,
                            found: found.count, total: sampleWords.count, grid: grid,

@@ -98,6 +98,11 @@ final class EngineContractTests: XCTestCase {
         let current = try await anagrams.current()
         XCTAssertEqual(current?.id, game.id)
 
+        let first = try XCTUnwrap(game.grid.entries.first)
+        let shown = try await anagrams.showLetter(row: first.row, col: first.col)
+        XCTAssertEqual(shown.score, -5)
+        XCTAssertEqual(shown.grid.shown.map(\.letter).count, 1)
+
         let miss = try await anagrams.guess("qqq")
         XCTAssertEqual(miss.result, .notTheLetters)
         let over = try await anagrams.reveal()
