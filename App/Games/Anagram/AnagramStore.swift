@@ -18,6 +18,8 @@ final class AnagramStore {
     private(set) var feedback: Feedback?
     /// The word just found, which the list scrolls to and lights up.
     private(set) var lastFound: String?
+    /// The last word found that isn't in the crossword.
+    private(set) var lastExtra: String?
     var error: String?
     private(set) var busy = false
     /// How big a new puzzle's crossword can be, from the size of the screen.
@@ -96,6 +98,7 @@ final class AnagramStore {
         order = Array(0..<(new?.letters.count ?? 0))
         feedback = nil
         lastFound = nil
+        lastExtra = nil
     }
 
     // MARK: Play
@@ -124,7 +127,10 @@ final class AnagramStore {
             let out = try await service.guess(lower)
             self.game = out.game
             feedback = Feedback(word: word, result: out.result)
-            if out.result == .found { lastFound = lower }
+            if out.result == .found {
+                lastFound = lower
+                if out.game.words.contains(where: { $0.word == lower && !$0.inGrid }) { lastExtra = lower }
+            }
             if out.game.finished { catalog = try? await service.catalog() }
         } catch {
             self.error = error.localizedDescription

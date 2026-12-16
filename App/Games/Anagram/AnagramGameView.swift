@@ -8,6 +8,8 @@ struct AnagramGameView: View {
     @State private var traced = ""
     @State private var showFeedback = false
     @State private var confirmReveal = false
+    /// Showing the words off the shelf in place of the crossword.
+    @State private var showingShelf = false
     /// The word whose definition is showing.
     @State private var defining: DefinedWord?
 
@@ -57,45 +59,45 @@ struct AnagramGameView: View {
     // The space each part takes, for working out how big a crossword fits.
     private static let wheelHeight: CGFloat = 270
     private static let traceHeight: CGFloat = 44
-    private static let shelfMinHeight: CGFloat = 96
+    private static let shelfBarHeight: CGFloat = 52
     private static let smallestCell: CGFloat = 25
 
     /// How big a crossword fits on a page `size` (the screen less its bars)
-    /// with room for the other words and the wheel.
+    /// with room for the off-the-shelf bar and the wheel.
     static func gridLimits(for size: CGSize) -> GridLimits {
         let width = size.width - 20 - 12
-        let height = size.height - wheelHeight - 8 - traceHeight - shelfMinHeight - 4 - 12 - 8
+        let height = size.height - wheelHeight - 8 - traceHeight - shelfBarHeight - 8 - 4 - 12 - 8
         return GridLimits(cols: max(8, Int(width / smallestCell)), rows: max(4, Int(height / smallestCell)))
     }
 
     private func content(_ game: AnagramGame) -> some View {
         let extras = game.words.filter { !$0.inGrid }
+        let onShelf = showingShelf && !extras.isEmpty
         return VStack(spacing: 0) {
-            CrosswordView(grid: game.grid, highlight: store.lastFound, onDefine: { defining = DefinedWord(word: $0) })
-                .padding(6)
-                .libraryCard(cornerRadius: 4)
-                .padding(.horizontal, 10)
-                .padding(.top, 4)
-                .layoutPriority(1)
-            if !extras.isEmpty {
-                VStack(spacing: 0) {
-                    HStack(spacing: 6) {
-                        Text("OFF THE SHELF").font(Library.serif(12, bold: true)).tracking(1.5).foregroundStyle(Library.mahogany)
-                        Text("· \(extras.filter(\.found).count) of \(extras.count) · double points")
-                            .font(Library.serif(12, italic: true)).foregroundStyle(Library.faded)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.top, 8)
+            Group {
+                if onShelf {
                     WordList(words: extras, finished: game.finished, highlight: store.lastFound, scrollToken: store.feedback?.id,
                              onDefine: { defining = DefinedWord(word: $0) })
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else {
+                    CrosswordView(grid: game.grid, highlight: store.lastFound, onDefine: { defining = DefinedWord(word: $0) })
+                        .padding(6)
+                        .transition(.opacity)
                 }
-                .frame(minHeight: Self.shelfMinHeight, maxHeight: .infinity, alignment: .top)
-                .libraryCard(cornerRadius: 4)
+            }
+            .libraryCard(cornerRadius: 4)
+            .padding(.horizontal, 10)
+            .padding(.top, 4)
+            .layoutPriority(1)
+            if !onShelf { Spacer(minLength: 0) }
+            if !extras.isEmpty {
+                ShelfBar(game: game, extras: extras, latest: store.lastExtra, showingShelf: onShelf) {
+                    withAnimation(.snappy) { showingShelf.toggle() }
+                }
+                .frame(height: Self.shelfBarHeight)
                 .padding(.horizontal, 10)
                 .padding(.top, 8)
-            } else {
-                Spacer(minLength: 0)
             }
             if game.finished {
                 FinishedCard(game: game,
@@ -300,6 +302,78 @@ private struct WordCell: View {
         .background(highlighted ? Library.brightGilt.opacity(0.35) : Color.clear, in: RoundedRectangle(cornerRadius: 3))
         .scaleEffect(highlighted ? 1.1 : 1, anchor: .leading)
         .animation(.spring(duration: 0.35, bounce: 0.4), value: highlighted)
+    }
+}
+
+/// The way to the words that aren't in the crossword: the last one found
+/// and how many there are. Tapped, it shows them all in the crossword's
+/// place; tapped again, it goes back to the crossword.
+private struct ShelfBar: View {
+    let game: AnagramGame
+    let extras: [AnagramGame.Word]
+    /// The last word found that went off the shelf.
+    let latest: String?
+    let showingShelf: Bool
+    var onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 12) {
+                Image(systemName: showingShelf ? "square.grid.3x3.fill" : "books.vertical.fill")
+                    .font(.system(size: 20))
+                    .foregroundStyle(Library.mahogany)
+                    .frame(width: 26)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(showingShelf ? "BACK TO THE CROSSWORD" : "OFF THE SHELF")
+                        .font(Library.serif(12, bold: true)).tracking(1.5)
+                        .foregroundStyle(Library.mahogany)
+                    detail
+                }
+                Spacer(minLength: 4)
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text(showingShelf ? "\(game.gridFound) of \(game.gridTotal)" : "\(extras.filter(\.found).count) of \(extras.count)")
+                        .font(Library.serif(17, bold: true).monospacedDigit())
+                        .foregroundStyle(Library.ink)
+                        .contentTransition(.numericText())
+                    Text(showingShelf ? "shelved" : "found")
+                        .font(Library.serif(11, italic: true))
+                        .foregroundStyle(Library.faded)
+                }
+                Image(systemName: showingShelf ? "chevron.down" : "chevron.up")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Library.faded)
+            }
+            .padding(.horizontal, 14)
+            .frame(maxHeight: .infinity)
+            .libraryCard(cornerRadius: 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .animation(.snappy, value: latest)
+        .accessibilityHint(showingShelf ? "Shows the crossword" : "Shows every word that isn't in the crossword")
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        if showingShelf {
+            Text("These words score double")
+                .font(Library.serif(14, italic: true))
+                .foregroundStyle(Library.faded)
+        } else if let latest, let word = extras.first(where: { $0.word == latest }) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(latest.uppercased()).font(Library.serif(16, bold: true)).foregroundStyle(Library.leather)
+                Text("+\(word.points)").font(Library.serif(14, italic: true)).foregroundStyle(Library.gilt)
+            }
+                .lineLimit(1)
+                .id(latest)
+                .transition(.push(from: .bottom))
+        } else {
+            Text("Words not in the crossword score double")
+                .font(Library.serif(14, italic: true))
+                .foregroundStyle(Library.faded)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
     }
 }
 

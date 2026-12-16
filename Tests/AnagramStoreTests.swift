@@ -48,6 +48,9 @@ final class AnagramStoreTests: XCTestCase {
         let (store, fake) = await store()
         await store.guess("TEA")
         XCTAssertEqual(store.game?.score, 6, "off the grid: double")
+        XCTAssertEqual(store.lastExtra, "tea")
+        await store.guess("EAT")
+        XCTAssertEqual(store.lastExtra, "tea", "eat's in the crossword")
         XCTAssertEqual(store.game?.finished, false)
         for w in AnagramGame.sampleGrid { await store.guess(w.uppercased()) }
         XCTAssertEqual(store.game?.finished, true)
