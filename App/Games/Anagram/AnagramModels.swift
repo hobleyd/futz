@@ -60,6 +60,12 @@ struct AnagramGame: Codable, Equatable, Sendable {
         let cols: Int
         let entries: [Entry]
         let shown: [Shown]
+
+        /// What showing the letter at (row, col) costs: the lengths of the
+        /// words through it, added up (as core/src/anagram/game.rs works it out).
+        func cost(row: Int, col: Int) -> Int {
+            entries.filter { $0.cells.contains { $0 == (row, col) } }.map(\.length).reduce(0, +)
+        }
     }
     let id: String
     let letters: String
@@ -74,7 +80,8 @@ struct AnagramGame: Codable, Equatable, Sendable {
     /// Words in the crossword found, and how many there are.
     let gridFound: Int
     let gridTotal: Int
-    /// Can go below nothing: each letter shown costs 5.
+    /// Can go below nothing: each letter shown costs a point a letter of
+    /// the words through it.
     let score: Int
     let finished: Bool
     let revealed: Bool

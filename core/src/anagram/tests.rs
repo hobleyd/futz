@@ -101,23 +101,36 @@ fn words_score_a_point_a_letter_or_two_off_the_grid() {
 }
 
 #[test]
-fn showing_a_letter_costs_five_points() {
+fn showing_a_letter_costs_the_letters_of_its_words() {
     let mut rng = Rng::seeded(7);
     let mut game = Game::dealt("x".into(), "plates", dictionary(), &mut rng);
     game.lay_out(Limits::default(), &mut rng);
     let first = game.grid.placements[0].clone();
-    game.show_letter(first.row, first.col).unwrap();
-    assert_eq!(game.score(), -5, "a score can go below nothing");
-    game.show_letter(first.row, first.col).unwrap();
-    assert_eq!(game.score(), -5, "showing it again is free");
+    // A square in one word, and one where two cross.
+    let through = |game: &Game, at: (usize, usize)| game.grid.placements.iter().filter(|p| p.cells().any(|c| c == at)).count();
+    let lone = first.cells().find(|&at| through(&game, at) == 1).expect("a square in one word");
+    let crossing = first.cells().find(|&at| through(&game, at) == 2).expect("a square where two cross");
+    let down = game.grid.placements.iter().find(|p| !p.across && p.cells().any(|c| c == crossing)).unwrap().word.len();
+    assert_eq!(game.letter_cost(lone.0, lone.1), first.word.len());
+    assert_eq!(game.letter_cost(crossing.0, crossing.1), first.word.len() + down);
+
+    game.show_letter(lone.0, lone.1).unwrap();
+    let cost = first.word.len() as i64;
+    assert_eq!(game.score(), -cost, "a score can go below nothing");
+    game.show_letter(lone.0, lone.1).unwrap();
+    assert_eq!(game.score(), -cost, "showing it again is free");
+    game.show_letter(crossing.0, crossing.1).unwrap();
+    let cost = cost + (first.word.len() + down) as i64;
+    assert_eq!(game.score(), -cost);
     let view = game.view();
-    assert_eq!(view.grid.shown.len(), 1);
-    assert_eq!(view.grid.shown[0].letter, first.word[..1]);
+    assert_eq!(view.grid.shown.len(), 2);
+    let k = first.cells().position(|at| at == lone).unwrap();
+    assert_eq!(view.grid.shown[0].letter, first.word[k..k + 1]);
 
     game.guess(&first.word);
-    let (r, c) = first.cells().nth(1).unwrap();
-    game.show_letter(r, c).unwrap();
-    assert_eq!(game.score(), first.word.len() as i64 - 5, "a letter you've found is free");
+    let other = first.cells().find(|&at| at != lone && at != crossing).unwrap();
+    game.show_letter(other.0, other.1).unwrap();
+    assert_eq!(game.score(), first.word.len() as i64 - cost, "a letter you've found is free");
 
     assert!(game.show_letter(game.grid.rows + 3, 0).is_err(), "off the grid");
     game.reveal();

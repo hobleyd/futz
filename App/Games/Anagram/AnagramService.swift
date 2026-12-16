@@ -9,7 +9,8 @@ protocol AnagramService: Sendable {
     func newGame(length: Int, grid: GridLimits) async throws -> AnagramGame
     func enter(letters: String, grid: GridLimits) async throws -> AnagramGame
     func guess(_ word: String) async throws -> AnagramGuessResult
-    /// Shows the crossword's letter at (row, col), for 5 points.
+    /// Shows the crossword's letter at (row, col), for a point a letter of
+    /// the words through it.
     func showLetter(row: Int, col: Int) async throws -> AnagramGame
     func reveal() async throws -> AnagramGame
     func abandon() async throws

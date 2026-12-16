@@ -10,7 +10,7 @@
 //! (what fits on the screen); without them it's a phone's worth.
 //! - `anagram.guess {word}`: `{result, game}`
 //! - `anagram.show_letter {row, col}`: shows the crossword's letter in that
-//!   cell, for 5 points
+//!   cell, for a point a letter of the words through it
 //! - `anagram.reveal`: shows every word, ending the puzzle
 //! - `anagram.abandon`
 //! - `anagram.define {word}`: what a word means

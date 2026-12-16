@@ -137,7 +137,8 @@ final class AnagramStore {
         }
     }
 
-    /// Shows the crossword's letter at (row, col), for 5 points.
+    /// Shows the crossword's letter at (row, col), for a point a letter of
+    /// the words through it.
     func showLetter(row: Int, col: Int) async {
         guard game?.finished == false else { return }
         do {

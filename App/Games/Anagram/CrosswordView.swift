@@ -25,6 +25,8 @@ struct CrosswordView: View {
         var lit = false
         /// Shown for points, not found.
         var bought = false
+        /// What showing its letter would cost.
+        var cost = 0
     }
 
     private var cells: [Int: Cell] {
@@ -33,6 +35,7 @@ struct CrosswordView: View {
             for (k, at) in entry.cells.enumerated() {
                 let key = at.row * grid.cols + at.col
                 var cell = cells[key] ?? Cell()
+                cell.cost += entry.length
                 if let word = entry.word {
                     cell.letter = Character(word[word.index(word.startIndex, offsetBy: k)].uppercased())
                     cell.found = cell.found || entry.found
@@ -94,6 +97,13 @@ struct CrosswordView: View {
             RoundedRectangle(cornerRadius: size * 0.12)
                 .stroke(picking && cell.letter == nil ? Library.gilt : Library.faded.opacity(0.45),
                         style: StrokeStyle(lineWidth: picking && cell.letter == nil ? 1.25 : 0.75, dash: picking && cell.letter == nil ? [3, 2] : []))
+            if picking && cell.letter == nil {
+                Text("−\(cell.cost)")
+                    .font(Library.serif(size * 0.34, bold: true).monospacedDigit())
+                    .foregroundStyle(Library.mahogany.opacity(0.75))
+                    .minimumScaleFactor(0.6)
+                    .transition(.opacity)
+            }
             if let letter = cell.letter {
                 Text(String(letter))
                     .font(.custom(cell.bought ? "Baskerville-SemiBoldItalic" : "Baskerville-SemiBold", size: size * 0.62))

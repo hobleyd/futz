@@ -4,16 +4,14 @@
 //!
 //! Finding every word in the crossword completes the puzzle. A word scores a
 //! point a letter, or two a letter if it isn't in the crossword. Showing a
-//! letter in the crossword costs `LETTER_COST` points.
+//! letter in the crossword costs a point for each letter of the words through
+//! it (both, where two cross).
 
 use super::crossword::{lay_out, Crossword, Limits};
 use super::dictionary::{letter_counts, makes, Dictionary};
 use super::MIN_WORD;
 use crate::error::{Error, Result};
 use crate::rng::Rng;
-
-/// What showing a letter in the crossword takes off the score.
-pub const LETTER_COST: i64 = 5;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -209,7 +207,14 @@ impl Game {
 
     pub fn score(&self) -> i64 {
         let words: usize = self.found.iter().map(|w| self.points(w)).sum();
-        words as i64 - LETTER_COST * self.shown.len() as i64
+        let shown: usize = self.shown.iter().map(|&(row, col)| self.letter_cost(row, col)).sum();
+        words as i64 - shown as i64
+    }
+
+    /// What showing the letter at (row, col) costs: the lengths of the words
+    /// through it, added up.
+    pub fn letter_cost(&self, row: usize, col: usize) -> usize {
+        self.grid.placements.iter().filter(|p| p.cells().any(|at| at == (row, col))).map(|p| p.word.len()).sum()
     }
 
     /// The crossword's letter at (row, col), if there's one there.
@@ -224,7 +229,7 @@ impl Game {
         self.grid.placements.iter().any(|p| self.found.contains(&p.word) && p.cells().any(|at| at == (row, col)))
     }
 
-    /// Shows the crossword's letter at (row, col), for `LETTER_COST`. A
+    /// Shows the crossword's letter at (row, col), for `letter_cost`. A
     /// letter already showing is free.
     pub fn show_letter(&mut self, row: usize, col: usize) -> Result<()> {
         if self.finished() {

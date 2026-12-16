@@ -51,7 +51,8 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
 - **The words that don't fit are listed below it**, "off the shelf": shortest first, a dash per
   letter until you find it. A word you find scrolls into view and lights up.
 - **Stuck?** Press the arrow beside the off-the-shelf bar, then tap a blank square in the
-  crossword to see its letter. Each letter shown costs 5 points.
+  crossword to see its letter. It costs a point for each letter of the word it's in, or of both
+  words where two cross: each blank square shows its cost while the arrow's down.
 - **Scoring:** a word scores a point a letter, or two a letter if it's off the shelf. Each length
   keeps your best score.
 - **Or bring your own letters** (up to 15), e.g. a Scrabble rack, and find every word in them.

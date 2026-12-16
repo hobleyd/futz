@@ -174,7 +174,7 @@ struct AnagramGameView: View {
     @ViewBuilder
     private var traceLine: some View {
         if picking && traced.isEmpty {
-            Label("Tap a square to show its letter · −5", systemImage: "cursorarrow")
+            Label("Tap a square to show its letter, for its cost", systemImage: "cursorarrow")
                 .font(Library.serif(17, italic: true))
                 .foregroundStyle(Library.mahogany)
                 .transition(.opacity)
@@ -330,18 +330,16 @@ private struct WordCell: View {
 }
 
 /// The arrow: press it, then tap a square in the crossword to see its letter,
-/// for 5 points. It stays down until you've picked one, or press it again.
+/// for a point a letter of the words through it. It stays down until you've
+/// picked one, or press it again.
 private struct LetterPicker: View {
     let active: Bool
     var onTap: () -> Void
 
     var body: some View {
         Button(action: onTap) {
-            VStack(spacing: 1) {
-                Image(systemName: active ? "cursorarrow.click" : "cursorarrow")
-                    .font(.system(size: 20, weight: .semibold))
-                Text("−5").font(Library.serif(11, bold: true))
-            }
+            Image(systemName: active ? "cursorarrow.click" : "cursorarrow")
+                .font(.system(size: 22, weight: .semibold))
             .foregroundStyle(active ? Library.paper : Library.mahogany)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
@@ -361,7 +359,7 @@ private struct LetterPicker: View {
         .sensoryFeedback(.selection, trigger: active)
         .accessibilityLabel("Show a letter")
         .accessibilityValue(active ? "On" : "Off")
-        .accessibilityHint("Then tap a square in the crossword to see its letter, for 5 points")
+        .accessibilityHint("Then tap a square in the crossword to see its letter, for a point a letter of the words through it")
     }
 }
 
@@ -428,7 +426,7 @@ private struct ShelfBar: View {
                 .id(latest)
                 .transition(.push(from: .bottom))
         } else {
-            Text("Words not in the crossword score double")
+            Text("Each one scores double")
                 .font(Library.serif(14, italic: true))
                 .foregroundStyle(Library.faded)
                 .lineLimit(1)

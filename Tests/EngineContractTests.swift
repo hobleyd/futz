@@ -100,7 +100,8 @@ final class EngineContractTests: XCTestCase {
 
         let first = try XCTUnwrap(game.grid.entries.first)
         let shown = try await anagrams.showLetter(row: first.row, col: first.col)
-        XCTAssertEqual(shown.score, -5)
+        XCTAssertEqual(shown.score, -game.grid.cost(row: first.row, col: first.col))
+        XCTAssertGreaterThanOrEqual(game.grid.cost(row: first.row, col: first.col), 6, "at least the longest word")
         XCTAssertEqual(shown.grid.shown.map(\.letter).count, 1)
 
         let miss = try await anagrams.guess("qqq")
