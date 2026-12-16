@@ -182,9 +182,9 @@ struct BlocksGameView: View {
                     RoundedRectangle(cornerRadius: 14).fill(ToyBox.cream.opacity(0.6))
                     if let piece = game.hand[slot] {
                         ToyPiece(shape: piece.shape, cell: small, gap: 2)
-                            .opacity(drag?.slot == slot ? 0 : piece.fits ? 1 : 0.3)
-                            .saturation(piece.fits ? 1 : 0.2)
-                            .accessibilityLabel("\(piece.shape.name) piece\(piece.fits ? "" : ", doesn't fit")")
+                            // Whether it fits anywhere isn't shown: that's for the player to see coming.
+                            .opacity(drag?.slot == slot ? 0 : 1)
+                            .accessibilityLabel("\(piece.shape.name) piece")
                     }
                 }
                 .frame(height: small * 5 + 20)
