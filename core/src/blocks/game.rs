@@ -40,7 +40,8 @@ pub struct Placement {
 #[derive(Debug, Clone, Serialize)]
 pub struct ShapeView {
     pub kind: usize,
-    pub letter: char,
+    pub code: &'static str,
+    pub name: &'static str,
     pub cells: Vec<(usize, usize)>,
     pub rows: usize,
     pub cols: usize,
@@ -68,7 +69,7 @@ pub struct GameView {
 }
 
 fn view_shape(s: &Shape) -> ShapeView {
-    ShapeView { kind: s.kind, letter: KINDS[s.kind], cells: s.cells.clone(), rows: s.rows, cols: s.cols }
+    ShapeView { kind: s.kind, code: KINDS[s.kind].code, name: KINDS[s.kind].name, cells: s.cells.clone(), rows: s.rows, cols: s.cols }
 }
 
 impl Game {
@@ -87,7 +88,8 @@ impl Game {
         game
     }
 
-    /// A fresh hand: each piece a random kind, turned a random way.
+    /// A fresh hand: each piece a random kind (every kind as likely), turned
+    /// a random way.
     fn deal(&mut self, rng: &mut Rng) {
         self.hand = (0..HAND)
             .map(|_| {

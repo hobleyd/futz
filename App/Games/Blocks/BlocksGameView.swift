@@ -174,7 +174,8 @@ struct BlocksGameView: View {
     // MARK: Hand
 
     private func hand(_ game: BlocksGame) -> some View {
-        let small = min(26, max(14, (boardFrame.width / CGFloat(game.size)) * 0.55))
+        // Small enough that a line of five fits its slot either way round.
+        let small = min(22, max(12, (boardFrame.width / CGFloat(game.size)) * 0.48))
         return HStack(spacing: 10) {
             ForEach(game.hand.indices, id: \.self) { slot in
                 ZStack {
@@ -183,10 +184,10 @@ struct BlocksGameView: View {
                         ToyPiece(shape: piece.shape, cell: small, gap: 2)
                             .opacity(drag?.slot == slot ? 0 : piece.fits ? 1 : 0.3)
                             .saturation(piece.fits ? 1 : 0.2)
-                            .accessibilityLabel("\(piece.shape.letter) piece\(piece.fits ? "" : ", doesn't fit")")
+                            .accessibilityLabel("\(piece.shape.name) piece\(piece.fits ? "" : ", doesn't fit")")
                     }
                 }
-                .frame(height: small * 4 + 20)
+                .frame(height: small * 5 + 20)
                 .contentShape(Rectangle())
                 .gesture(game.hand[slot] == nil || game.over ? nil : dragGesture(slot))
             }

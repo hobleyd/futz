@@ -74,8 +74,9 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
 
 ## Toy Blocks
 
-- **Drag the pieces onto the tray.** Three pieces at a time, each one of the seven Tetris
-  shapes turned any of its ways (19 in all), go onto an 8 × 8 board. Three more come when
+- **Drag the pieces onto the tray.** Three pieces at a time go onto an 8 × 8 board. A piece is
+  one of the seven Tetris shapes, a three-block corner, a line of five, three or two, or two
+  blocks touching at a corner, turned any of its ways (31 shapes in all, every kind as likely). Three more come when
   they're all down. A dragged piece rides above your finger, a ghost shows where it would land,
   and the rows and columns it would fill light up.
 - **Fill a row or a column and it clears.** Rows and columns filled together clear together.
@@ -104,7 +105,7 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
         flasks.rs       the pour rule, dealing a rack, a solver (depth-first, on the heap)
         game.rs         a rack in play: pours, undo, restart, hints that keep to a plan
       blocks/
-        shapes.rs       the seven tetrominoes in every orientation
+        shapes.rs       the pieces (tetrominoes and the rest) in every orientation
         game.rs         the board, the hand, placing a piece, clearing lines, scoring
       db.rs             SQLite: game in progress, results, puzzles dealt
       api/              what the app can call, one module per game

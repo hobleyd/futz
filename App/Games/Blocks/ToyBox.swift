@@ -1,9 +1,10 @@
 import SwiftUI
 
 /// Toy Blocks' look: painted wooden toy blocks on a maple tray, on the
-/// playroom table. A colour for each of the seven shapes.
+/// playroom table. A colour for each kind of piece.
 enum ToyBox {
-    /// I, O, T, S, Z, J, L.
+    /// I, O, T, S, Z, J, L, then the corner, the lines of five, three and
+    /// two, and the diagonal pair.
     static let paint: [Color] = [
         Color(red: 0.25, green: 0.66, blue: 0.93), // sky blue
         Color(red: 1.00, green: 0.80, blue: 0.20), // sunflower
@@ -12,6 +13,11 @@ enum ToyBox {
         Color(red: 0.93, green: 0.30, blue: 0.27), // tomato
         Color(red: 0.22, green: 0.38, blue: 0.82), // navy
         Color(red: 1.00, green: 0.55, blue: 0.18), // tangerine
+        Color(red: 0.95, green: 0.45, blue: 0.66), // rose
+        Color(red: 0.13, green: 0.68, blue: 0.64), // teal
+        Color(red: 0.68, green: 0.84, blue: 0.24), // lime
+        Color(red: 0.47, green: 0.54, blue: 0.62), // slate
+        Color(red: 0.80, green: 0.60, blue: 0.36), // bare wood
     ]
 
     static func paint(_ kind: Int) -> Color { paint[((kind % paint.count) + paint.count) % paint.count] }

@@ -1,8 +1,9 @@
-//! Toy Blocks: drop Tetris-shaped pieces onto a grid. A full row or column
-//! clears; clearing several at once multiplies the points. The game's over
-//! when none of the pieces in hand fit anywhere.
+//! Toy Blocks: drop pieces (the Tetris shapes, and some smaller and longer
+//! ones) onto a grid. A full row or column clears; clearing several at once
+//! multiplies the points. The game's over when none of the pieces in hand fit
+//! anywhere.
 //!
-//! - `shapes`: the seven tetrominoes in every orientation
+//! - `shapes`: the pieces in every orientation
 //! - `game`: the board, the pieces in hand, placing one, scoring
 
 pub mod game;

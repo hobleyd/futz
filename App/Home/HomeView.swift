@@ -52,7 +52,7 @@ struct HomeView: View {
                   blurb: "Pour bubbling reagents between flasks until each holds just one. Mwahaha.",
                   systemImage: "testtube.2", tint: .green),
         GameEntry(id: .blocks, name: "Toy Blocks",
-                  blurb: "Drag wooden blocks onto the tray. Fill a row or column to clear it; clear several at once to multiply.",
+                  blurb: "Drag wooden pieces onto the tray. Fill a row or column to clear it; clear several at once to multiply.",
                   systemImage: "square.grid.3x3.middle.filled", tint: Color(red: 0.93, green: 0.30, blue: 0.27)),
     ].sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 

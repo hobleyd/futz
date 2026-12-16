@@ -154,11 +154,11 @@ final class EngineContractTests: XCTestCase {
 
         let piece = try XCTUnwrap(game.hand[0])
         let miss = try await blocks.place(slot: 0, row: 7, col: 7)
-        XCTAssertFalse(miss.placement.placed, "a tetromino can't sit in the corner cell")
+        XCTAssertFalse(miss.placement.placed, "every piece is wider or taller than the corner cell")
         let hit = try await blocks.place(slot: 0, row: 0, col: 0)
         XCTAssertTrue(hit.placement.placed)
         game = hit.game
-        XCTAssertEqual(game.score, 4)
+        XCTAssertEqual(game.score, piece.shape.cells.count, "a point a block")
         XCTAssertNil(game.hand[0])
         for cell in piece.shape.cells {
             XCTAssertEqual(game.block(cell[0], cell[1]), piece.shape.kind)

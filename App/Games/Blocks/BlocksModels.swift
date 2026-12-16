@@ -11,7 +11,10 @@ struct BlocksCatalog: Codable, Equatable, Sendable {
 /// the top-left of its bounding box.
 struct BlocksShape: Codable, Hashable, Sendable {
     let kind: Int
-    let letter: String
+    /// A tetromino's letter, or "V", "I5", "I3", "I2" or "X".
+    let code: String
+    /// What to call it: a tetromino's letter, "corner", "line of five", …
+    let name: String
     let cells: [[Int]]
     let rows: Int
     let cols: Int

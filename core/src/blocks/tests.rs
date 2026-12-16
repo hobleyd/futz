@@ -4,15 +4,29 @@ use super::{HAND, SIZE};
 use crate::rng::Rng;
 
 #[test]
-fn nineteen_shapes_of_four_blocks() {
+fn every_piece_every_way_round() {
     let shapes = all();
-    assert_eq!(shapes.len(), 19);
+    assert_eq!(shapes.len(), 31);
     let per_kind: Vec<usize> = (0..KINDS.len()).map(|k| of_kind(k).count()).collect();
-    assert_eq!(per_kind, [2, 1, 4, 2, 2, 4, 4], "I O T S Z J L");
+    assert_eq!(per_kind, [2, 1, 4, 2, 2, 4, 4, 4, 2, 2, 2, 2], "I O T S Z J L, corner, lines of 5, 3, 2, diagonal");
+    let blocks: Vec<usize> = KINDS.iter().enumerate().map(|(k, _)| shapes[of_kind(k).next().unwrap()].cells.len()).collect();
+    assert_eq!(blocks, [4, 4, 4, 4, 4, 4, 4, 3, 5, 3, 2, 2]);
     for s in shapes {
-        assert_eq!(s.cells.len(), 4);
         assert!(s.cells.iter().any(|c| c.0 == 0) && s.cells.iter().any(|c| c.1 == 0), "normalised to the top-left");
     }
+    // The diagonal pair: two blocks meeting only at a corner, both ways.
+    let diagonal: Vec<_> = of_kind(11).map(|i| shapes[i].cells.clone()).collect();
+    assert!(diagonal.contains(&vec![(0, 0), (1, 1)]) && diagonal.contains(&vec![(0, 1), (1, 0)]));
+}
+
+#[test]
+fn a_piece_scores_a_point_a_block() {
+    let five = shape("I5", 1, 5);
+    let mut g = game_with(&[five, five]);
+    let p = g.place(0, 3, 0, &mut Rng::seeded(10)).unwrap();
+    assert!(p.placed);
+    assert_eq!(p.points, 5);
+    assert!(!g.place(1, 3, 4, &mut Rng::seeded(10)).unwrap().placed, "five wide from column 4 runs off the board");
 }
 
 /// A game with a chosen hand: shapes by index.
@@ -22,8 +36,8 @@ fn game_with(hand: &[usize]) -> Game {
     g
 }
 
-fn shape(letter: char, rows: usize, cols: usize) -> usize {
-    let kind = KINDS.iter().position(|&k| k == letter).unwrap();
+fn shape(code: &str, rows: usize, cols: usize) -> usize {
+    let kind = KINDS.iter().position(|k| k.code == code).unwrap();
     of_kind(kind).find(|&i| all()[i].rows == rows && all()[i].cols == cols).unwrap()
 }
 
@@ -38,7 +52,7 @@ fn a_new_game_deals_a_hand_onto_an_empty_board() {
 
 #[test]
 fn a_piece_that_doesnt_fit_changes_nothing() {
-    let flat = shape('I', 1, 4);
+    let flat = shape("I", 1, 4);
     let mut g = game_with(&[flat, flat, flat]);
     let mut rng = Rng::seeded(2);
     assert!(!g.place(0, 0, 5, &mut rng).unwrap().placed, "off the edge");
@@ -50,7 +64,7 @@ fn a_piece_that_doesnt_fit_changes_nothing() {
 
 #[test]
 fn filling_a_row_clears_it_and_scores_it() {
-    let flat = shape('I', 1, 4);
+    let flat = shape("I", 1, 4);
     let mut g = game_with(&[flat, flat, flat]);
     let mut rng = Rng::seeded(3);
     g.place(0, 7, 0, &mut rng).unwrap();
@@ -66,7 +80,7 @@ fn filling_a_row_clears_it_and_scores_it() {
 #[test]
 fn clearing_lines_together_multiplies_them() {
     // Fill rows 0 and 1 but for their last two columns, then drop an O in.
-    let mut g = game_with(&[shape('O', 2, 2)]);
+    let mut g = game_with(&[shape("O", 2, 2)]);
     for r in 0..2 {
         for c in 0..SIZE - 2 {
             g.board[r * SIZE + c] = Some(0);
@@ -78,7 +92,7 @@ fn clearing_lines_together_multiplies_them() {
     assert_eq!(p.points, 4 + 2 * 10 * 2);
 
     // A row and a column at once: an L whose corner completes both.
-    let mut g = game_with(&[shape('L', 2, 3)]);
+    let mut g = game_with(&[shape("L", 2, 3)]);
     for c in 0..SIZE - 3 {
         g.board[SIZE + c] = Some(0); // row 1, all but its last three
     }
@@ -96,7 +110,7 @@ fn clearing_lines_together_multiplies_them() {
 
 #[test]
 fn placing_the_last_piece_deals_a_new_hand() {
-    let o = shape('O', 2, 2);
+    let o = shape("O", 2, 2);
     let mut g = game_with(&[o, o, o]);
     let mut rng = Rng::seeded(6);
     g.place(0, 0, 0, &mut rng).unwrap();
@@ -109,7 +123,7 @@ fn placing_the_last_piece_deals_a_new_hand() {
 #[test]
 fn the_game_ends_when_nothing_in_hand_fits() {
     // A checkerboard: no two empty squares side by side, so no piece fits.
-    let o = shape('O', 2, 2);
+    let o = shape("O", 2, 2);
     let mut g = game_with(&[o, o]);
     for r in 0..SIZE {
         for c in 0..SIZE {

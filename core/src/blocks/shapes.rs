@@ -1,21 +1,34 @@
-//! The seven tetrominoes, each in every orientation it has: 19 shapes in all
-//! (an O looks the same every way round; an I, S or Z two ways; the rest four).
+//! The pieces, each in every orientation it has: the seven tetrominoes (19
+//! ways round: an O looks the same every way, an I, S or Z two ways, the rest
+//! four), and some smaller and longer ones: a three-block corner (4), lines of
+//! five, three and two (2 each), and two blocks touching at a corner (2).
+//! 31 shapes in all.
 
 use serde::Serialize;
 use std::sync::OnceLock;
 
-/// A tetromino's letter, which also picks its colour.
-pub const KINDS: [char; 7] = ['I', 'O', 'T', 'S', 'Z', 'J', 'L'];
+/// A kind of piece. Its index in `KINDS` picks its colour.
+pub struct Kind {
+    /// A short code: a tetromino's letter, or one of the others'.
+    pub code: &'static str,
+    pub name: &'static str,
+    /// Drawn one way round, `#` for a block.
+    pub base: &'static [&'static str],
+}
 
-/// Each kind drawn one way, `#` for a block.
-const BASE: [&[&str]; 7] = [
-    &["####"],
-    &["##", "##"],
-    &["###", ".#."],
-    &[".##", "##."],
-    &["##.", ".##"],
-    &["#..", "###"],
-    &["..#", "###"],
+pub const KINDS: [Kind; 12] = [
+    Kind { code: "I", name: "I", base: &["####"] },
+    Kind { code: "O", name: "O", base: &["##", "##"] },
+    Kind { code: "T", name: "T", base: &["###", ".#."] },
+    Kind { code: "S", name: "S", base: &[".##", "##."] },
+    Kind { code: "Z", name: "Z", base: &["##.", ".##"] },
+    Kind { code: "J", name: "J", base: &["#..", "###"] },
+    Kind { code: "L", name: "L", base: &["..#", "###"] },
+    Kind { code: "V", name: "corner", base: &["#.", "##"] },
+    Kind { code: "I5", name: "line of five", base: &["#####"] },
+    Kind { code: "I3", name: "line of three", base: &["###"] },
+    Kind { code: "I2", name: "line of two", base: &["##"] },
+    Kind { code: "X", name: "diagonal pair", base: &["#.", ".#"] },
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -49,9 +62,9 @@ pub fn all() -> &'static [Shape] {
     static ALL: OnceLock<Vec<Shape>> = OnceLock::new();
     ALL.get_or_init(|| {
         let mut out: Vec<Shape> = Vec::new();
-        for (kind, rows) in BASE.iter().enumerate() {
+        for (kind, k) in KINDS.iter().enumerate() {
             let mut cells: Vec<(i32, i32)> = Vec::new();
-            for (r, line) in rows.iter().enumerate() {
+            for (r, line) in k.base.iter().enumerate() {
                 for (c, ch) in line.chars().enumerate() {
                     if ch == '#' {
                         cells.push((r as i32, c as i32));
