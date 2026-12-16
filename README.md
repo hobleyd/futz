@@ -91,6 +91,8 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
 - **Fill a row or a column and it clears.** Rows and columns filled together clear together.
 - **Score:** a point for each block, and 10 for each line cleared, multiplied by the number
   cleared at once: one line scores 10, two ×2 (40), three ×3 (90), and so on.
+- **Empty the board** and score a bonus of 100, then 200 the next time in the same game, 300
+  the time after, and so on.
 - **It's over when none of your pieces will fit.** Nothing marks a piece that has nowhere to
   go: seeing it coming is up to you. Futz keeps your best score.
 

@@ -37,7 +37,7 @@ fn the_big_square_scores_nine_and_can_clear_three_rows() {
     let p = g.place(0, 0, 0, &mut Rng::seeded(11)).unwrap();
     assert_eq!(p.rows, [0, 1, 2]);
     assert_eq!(p.multiplier, 3);
-    assert_eq!(p.points, 9 + 3 * 10 * 3);
+    assert_eq!(p.points, 9 + 3 * 10 * 3 + 100, "and it empties the board");
 }
 
 #[test]
@@ -93,9 +93,9 @@ fn filling_a_row_clears_it_and_scores_it() {
     assert_eq!(p.rows, [7]);
     assert!(p.cols.is_empty());
     assert_eq!(p.multiplier, 1);
-    assert_eq!(p.points, 4 + 10);
+    assert_eq!(p.points, 4 + 10 + 100, "the board's empty again");
     assert!(g.board.iter().all(Option::is_none), "the row's gone");
-    assert_eq!((g.score, g.lines), (18, 1));
+    assert_eq!((g.score, g.lines), (118, 1));
 }
 
 #[test]
@@ -110,7 +110,7 @@ fn clearing_lines_together_multiplies_them() {
     let p = g.place(0, 0, SIZE - 2, &mut Rng::seeded(4)).unwrap();
     assert_eq!(p.rows, [0, 1]);
     assert_eq!(p.multiplier, 2);
-    assert_eq!(p.points, 4 + 2 * 10 * 2);
+    assert_eq!(p.points, 4 + 2 * 10 * 2 + 100, "and it empties the board");
 
     // A row and a column at once: an L whose corner completes both.
     let mut g = game_with(&[shape("L", 2, 3)]);
@@ -125,7 +125,7 @@ fn clearing_lines_together_multiplies_them() {
     let p = g.place(0, 0, SIZE - 3, &mut Rng::seeded(5)).unwrap();
     assert_eq!((p.rows.clone(), p.cols.clone()), (vec![1], vec![SIZE - 1]));
     assert_eq!(p.multiplier, 2);
-    assert_eq!(p.points, 4 + 2 * 10 * 2);
+    assert_eq!(p.points, 4 + 2 * 10 * 2 + 100);
     assert!(g.board.iter().all(Option::is_none));
 }
 
@@ -193,4 +193,34 @@ fn random_play_never_breaks_the_rules() {
         assert!(g.over, "a game ends");
         assert!(g.score >= g.pieces * 4);
     }
+}
+
+#[test]
+fn emptying_the_board_scores_100_more_each_time() {
+    let line = shape("I2", 1, 2);
+    let mut g = game_with(&[line, line, line]);
+    g.board = vec![None; SIZE * SIZE];
+    let mut rng = Rng::seeded(12);
+    for times in 1..=3 {
+        // Row 0 full but for its first two cells: the piece empties the board.
+        for c in 2..SIZE {
+            g.board[c] = Some(0);
+        }
+        g.hand = vec![Some(line), Some(line), Some(line)];
+        let p = g.place(0, 0, 0, &mut rng).unwrap();
+        assert!(g.board.iter().all(Option::is_none));
+        assert_eq!(p.bonus, 100 * times, "time {times}");
+        assert_eq!(p.points, 2 + 10 + 100 * times);
+        assert_eq!(g.board_clears, times);
+    }
+
+    // A clear that leaves blocks behind is no bonus.
+    for c in 2..SIZE {
+        g.board[c] = Some(0);
+    }
+    g.board[SIZE * 5] = Some(0);
+    g.hand = vec![Some(line), Some(line), Some(line)];
+    let p = g.place(0, 0, 0, &mut rng).unwrap();
+    assert_eq!(p.bonus, 0);
+    assert_eq!(g.board_clears, 3);
 }

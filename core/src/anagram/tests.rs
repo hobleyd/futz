@@ -105,12 +105,18 @@ fn showing_a_letter_costs_the_letters_of_its_words() {
     let mut rng = Rng::seeded(7);
     let mut game = Game::dealt("x".into(), "plates", dictionary(), &mut rng);
     game.lay_out(Limits::default(), &mut rng);
-    let first = game.grid.placements[0].clone();
-    // A square in one word, and one where two cross.
+    // A word with a square of its own and a square where another crosses it.
     let through = |game: &Game, at: (usize, usize)| game.grid.placements.iter().filter(|p| p.cells().any(|c| c == at)).count();
-    let lone = first.cells().find(|&at| through(&game, at) == 1).expect("a square in one word");
-    let crossing = first.cells().find(|&at| through(&game, at) == 2).expect("a square where two cross");
-    let down = game.grid.placements.iter().find(|p| !p.across && p.cells().any(|c| c == crossing)).unwrap().word.len();
+    let first = game
+        .grid
+        .placements
+        .iter()
+        .find(|p| p.cells().any(|at| through(&game, at) == 1) && p.cells().any(|at| through(&game, at) == 2))
+        .expect("a word with both")
+        .clone();
+    let lone = first.cells().find(|&at| through(&game, at) == 1).unwrap();
+    let crossing = first.cells().find(|&at| through(&game, at) == 2).unwrap();
+    let down = game.grid.placements.iter().find(|p| p.word != first.word && p.cells().any(|c| c == crossing)).unwrap().word.len();
     assert_eq!(game.letter_cost(lone.0, lone.1), first.word.len());
     assert_eq!(game.letter_cost(crossing.0, crossing.1), first.word.len() + down);
 

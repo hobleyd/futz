@@ -245,13 +245,20 @@ private struct ClearBurst: View {
                     .offset(x: CGFloat(block.index % size) * pitch + gap / 2, y: CGFloat(block.index / size) * pitch + gap / 2)
             }
             VStack(spacing: 0) {
-                if clear.multiplier > 1 {
+                if clear.bonus > 0 {
+                    Text(clear.boardClears > 1 ? "All clear ×\(clear.boardClears)!" : "All clear!")
+                        .font(ToyBox.font(36))
+                        .foregroundStyle(ToyBox.paint(1))
+                    Text("+\(clear.bonus) bonus")
+                        .font(ToyBox.font(24))
+                        .foregroundStyle(ToyBox.paint(3))
+                } else if clear.multiplier > 1 {
                     Text(cheer)
                         .font(ToyBox.font(30))
                         .foregroundStyle(ToyBox.paint(4))
                 }
                 Text("+\(clear.points)" + (clear.multiplier > 1 ? "  ×\(clear.multiplier)" : ""))
-                    .font(ToyBox.font(clear.multiplier > 1 ? 34 : 26))
+                    .font(ToyBox.font(clear.multiplier > 1 || clear.bonus > 0 ? 34 : 26))
                     .foregroundStyle(ToyBox.paint(6))
             }
             .shadow(color: .white, radius: 0, x: 2, y: 2)
@@ -264,7 +271,7 @@ private struct ClearBurst: View {
         .onAppear {
             withAnimation(.easeOut(duration: 0.4)) { popped = true }
             withAnimation(.spring(duration: 0.35, bounce: 0.5)) { shown = true }
-            withAnimation(.easeIn(duration: 0.7).delay(0.9)) { risen = true }
+            withAnimation(.easeIn(duration: 0.7).delay(clear.bonus > 0 ? 1.6 : 0.9)) { risen = true }
         }
     }
 

@@ -7,7 +7,7 @@
 
 use crate::rng::Rng;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// The most cells the grid can be across and down.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,7 +89,7 @@ struct Cell {
 }
 
 struct Board {
-    cells: HashMap<(i32, i32), Cell>,
+    cells: BTreeMap<(i32, i32), Cell>,
     /// (min row, min col, max row, max col) of the letters so far.
     bounds: Option<(i32, i32, i32, i32)>,
     placed: Vec<(String, i32, i32, bool)>,
@@ -218,7 +218,7 @@ fn attempt_layout(words: &[String], limits: Limits, attempt: usize, rng: &mut Rn
     // Stable, so a length's words keep the order above.
     order.sort_by_key(|w| std::cmp::Reverse(w.len()));
 
-    let mut board = Board { cells: HashMap::new(), bounds: None, placed: Vec::new() };
+    let mut board = Board { cells: BTreeMap::new(), bounds: None, placed: Vec::new() };
     let Some((first, rest)) = order.split_first() else { return Crossword::default() };
     board.place(first, 0, 0, true);
 

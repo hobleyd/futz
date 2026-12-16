@@ -25,6 +25,10 @@ final class BlocksStore {
         let blocks: [(index: Int, kind: Int)]
         let lines: Int
         let multiplier: Int
+        /// For emptying the board (0 if it didn't).
+        let bonus: Int
+        /// The how-manyth time the board's been emptied, if it was.
+        let boardClears: Int
         let points: Int
         let id = UUID()
 
@@ -104,7 +108,8 @@ final class BlocksStore {
                 let size = game.size
                 let cleared = Set(p.rows.flatMap { r in (0..<size).map { r * size + $0 } } + p.cols.flatMap { c in (0..<size).map { $0 * size + c } })
                 lastClear = Clear(blocks: cleared.sorted().compactMap { i in before[i].map { (i, $0) } },
-                                  lines: p.rows.count + p.cols.count, multiplier: p.multiplier, points: p.points)
+                                  lines: p.rows.count + p.cols.count, multiplier: p.multiplier, bonus: p.bonus,
+                                  boardClears: out.game.boardClears, points: p.points)
             }
             self.game = out.game
             if out.game.over {

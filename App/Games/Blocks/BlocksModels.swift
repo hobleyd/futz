@@ -39,6 +39,8 @@ struct BlocksGame: Codable, Equatable, Sendable {
     let bestClear: Int
     let pieces: Int
     let over: Bool
+    /// Times the board's been emptied this game.
+    let boardClears: Int
 
     func block(_ row: Int, _ col: Int) -> Int? { board[row * size + col] }
 
@@ -67,6 +69,9 @@ struct BlocksPlacement: Codable, Equatable, Sendable {
     let cols: [Int]
     /// Lines cleared at once (0 if none).
     let multiplier: Int
+    /// For emptying the board (0 if it didn't): 100 times how many times
+    /// it's been emptied this game. Part of `points`.
+    let bonus: Int
     let points: Int
 }
 

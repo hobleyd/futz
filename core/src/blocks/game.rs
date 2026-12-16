@@ -2,7 +2,7 @@
 //! after every move.
 
 use super::shapes::{all, of_kind, Shape, KINDS};
-use super::{BLOCK_POINTS, HAND, LINE_POINTS, SIZE};
+use super::{BLOCK_POINTS, CLEAR_BONUS, HAND, LINE_POINTS, SIZE};
 use crate::error::{Error, Result};
 use crate::rng::Rng;
 use serde::{Deserialize, Serialize};
@@ -22,6 +22,9 @@ pub struct Game {
     pub best_clear: u32,
     pub pieces: u32,
     pub over: bool,
+    /// Times the board's been emptied.
+    #[serde(default)]
+    pub board_clears: u32,
 }
 
 /// What placing a piece did.
@@ -33,6 +36,9 @@ pub struct Placement {
     pub cols: Vec<usize>,
     /// The lines cleared at once: what the lines' points were multiplied by.
     pub multiplier: u32,
+    /// For emptying the board (0 if it didn't): `CLEAR_BONUS` times how
+    /// many times it's been emptied this game.
+    pub bonus: u32,
     /// Everything this piece scored.
     pub points: u32,
 }
@@ -66,6 +72,7 @@ pub struct GameView {
     pub best_clear: u32,
     pub pieces: u32,
     pub over: bool,
+    pub board_clears: u32,
 }
 
 fn view_shape(s: &Shape) -> ShapeView {
@@ -83,6 +90,7 @@ impl Game {
             best_clear: 0,
             pieces: 0,
             over: false,
+            board_clears: 0,
         };
         game.deal(rng);
         game
@@ -147,7 +155,14 @@ impl Game {
 
         let cleared = (rows.len() + cols.len()) as u32;
         let multiplier = cleared.max(1);
-        let points = shape.cells.len() as u32 * BLOCK_POINTS + cleared * LINE_POINTS * multiplier;
+        let emptied = cleared > 0 && self.board.iter().all(Option::is_none);
+        let bonus = if emptied {
+            self.board_clears += 1;
+            CLEAR_BONUS * self.board_clears
+        } else {
+            0
+        };
+        let points = shape.cells.len() as u32 * BLOCK_POINTS + cleared * LINE_POINTS * multiplier + bonus;
         self.score += points;
         self.lines += cleared;
         self.best_clear = self.best_clear.max(cleared);
@@ -156,7 +171,7 @@ impl Game {
             self.deal(rng);
         }
         self.over = !self.hand.iter().flatten().any(|&i| self.fits(&all()[i]));
-        Ok(Placement { placed: true, rows, cols, multiplier: if cleared > 0 { multiplier } else { 0 }, points })
+        Ok(Placement { placed: true, rows, cols, multiplier: if cleared > 0 { multiplier } else { 0 }, bonus, points })
     }
 
     pub fn view(&self) -> GameView {
@@ -174,6 +189,7 @@ impl Game {
             best_clear: self.best_clear,
             pieces: self.pieces,
             over: self.over,
+            board_clears: self.board_clears,
         }
     }
 }

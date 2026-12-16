@@ -169,6 +169,8 @@ final class EngineContractTests: XCTestCase {
         XCTAssertFalse(miss.placement.placed, "every piece is wider or taller than the corner cell")
         let hit = try await blocks.place(slot: 0, row: 0, col: 0)
         XCTAssertTrue(hit.placement.placed)
+        XCTAssertEqual(hit.placement.bonus, 0, "the board isn't empty")
+        XCTAssertEqual(hit.game.boardClears, 0)
         game = hit.game
         XCTAssertEqual(game.score, piece.shape.cells.count, "a point a block")
         XCTAssertNil(game.hand[0])
