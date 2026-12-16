@@ -86,7 +86,7 @@ struct BlocksHomeView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("How to play").font(ToyBox.font(17))
             rule("square.grid.3x3", "Drag each of the three pieces onto the 8 × 8 tray. Three more come when they're all down.")
-            rule("puzzlepiece", "Pieces are the Tetris shapes, a three-block corner, lines of two, three and five, and two blocks touching at a corner, turned any way.")
+            rule("puzzlepiece", "Pieces are the Tetris shapes, a three-block corner, lines of two, three and five, two blocks touching at a corner, and a 3 × 3 square, turned any way.")
             rule("arrow.left.and.right", "Fill a row or a column and it clears.")
             rule("multiply", "Clear several at once for a multiplier: two lines score ×2, three ×3, and so on.")
             rule("xmark.square", "It's over when none of your pieces will fit.")

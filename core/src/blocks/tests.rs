@@ -6,17 +6,33 @@ use crate::rng::Rng;
 #[test]
 fn every_piece_every_way_round() {
     let shapes = all();
-    assert_eq!(shapes.len(), 31);
+    assert_eq!(shapes.len(), 32);
     let per_kind: Vec<usize> = (0..KINDS.len()).map(|k| of_kind(k).count()).collect();
-    assert_eq!(per_kind, [2, 1, 4, 2, 2, 4, 4, 4, 2, 2, 2, 2], "I O T S Z J L, corner, lines of 5, 3, 2, diagonal");
+    assert_eq!(per_kind, [2, 1, 4, 2, 2, 4, 4, 4, 2, 2, 2, 2, 1], "I O T S Z J L, corner, lines of 5, 3, 2, diagonal, big square");
     let blocks: Vec<usize> = KINDS.iter().enumerate().map(|(k, _)| shapes[of_kind(k).next().unwrap()].cells.len()).collect();
-    assert_eq!(blocks, [4, 4, 4, 4, 4, 4, 4, 3, 5, 3, 2, 2]);
+    assert_eq!(blocks, [4, 4, 4, 4, 4, 4, 4, 3, 5, 3, 2, 2, 9]);
     for s in shapes {
         assert!(s.cells.iter().any(|c| c.0 == 0) && s.cells.iter().any(|c| c.1 == 0), "normalised to the top-left");
     }
     // The diagonal pair: two blocks meeting only at a corner, both ways.
     let diagonal: Vec<_> = of_kind(11).map(|i| shapes[i].cells.clone()).collect();
     assert!(diagonal.contains(&vec![(0, 0), (1, 1)]) && diagonal.contains(&vec![(0, 1), (1, 0)]));
+}
+
+#[test]
+fn the_big_square_scores_nine_and_can_clear_three_rows() {
+    let big = shape("O3", 3, 3);
+    let mut g = game_with(&[big]);
+    // Rows 0–2 full but for their first three columns.
+    for r in 0..3 {
+        for c in 3..SIZE {
+            g.board[r * SIZE + c] = Some(0);
+        }
+    }
+    let p = g.place(0, 0, 0, &mut Rng::seeded(11)).unwrap();
+    assert_eq!(p.rows, [0, 1, 2]);
+    assert_eq!(p.multiplier, 3);
+    assert_eq!(p.points, 9 + 3 * 10 * 3);
 }
 
 #[test]

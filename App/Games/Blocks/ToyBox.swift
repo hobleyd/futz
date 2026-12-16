@@ -4,7 +4,7 @@ import SwiftUI
 /// playroom table. A colour for each kind of piece.
 enum ToyBox {
     /// I, O, T, S, Z, J, L, then the corner, the lines of five, three and
-    /// two, and the diagonal pair.
+    /// two, the diagonal pair and the big square.
     static let paint: [Color] = [
         Color(red: 0.25, green: 0.66, blue: 0.93), // sky blue
         Color(red: 1.00, green: 0.80, blue: 0.20), // sunflower
@@ -18,6 +18,7 @@ enum ToyBox {
         Color(red: 0.68, green: 0.84, blue: 0.24), // lime
         Color(red: 0.47, green: 0.54, blue: 0.62), // slate
         Color(red: 0.80, green: 0.60, blue: 0.36), // bare wood
+        Color(red: 0.62, green: 0.16, blue: 0.24), // cherry
     ]
 
     static func paint(_ kind: Int) -> Color { paint[((kind % paint.count) + paint.count) % paint.count] }

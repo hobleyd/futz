@@ -80,10 +80,11 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
 ## Toy Blocks
 
 - **Drag the pieces onto the tray.** Three pieces at a time go onto an 8 × 8 board. A piece is
-  one of the seven Tetris shapes, a three-block corner, a line of five, three or two, or two
-  blocks touching at a corner, turned any of its ways (31 shapes in all, every kind as likely). Three more come when
-  they're all down. A dragged piece rides above your finger, a ghost shows where it would land,
-  and the rows and columns it would fill light up.
+  one of the seven Tetris shapes, a three-block corner, a line of five, three or two, two
+  blocks touching at a corner, or a 3 × 3 square, turned any of its ways (32 shapes in all,
+  every kind as likely). Three more come when they're all down. A dragged piece rides above
+  your finger, a ghost shows where it would land, and the rows and columns it would fill light
+  up.
 - **Fill a row or a column and it clears.** Rows and columns filled together clear together.
 - **Score:** a point for each block, and 10 for each line cleared, multiplied by the number
   cleared at once: one line scores 10, two ×2 (40), three ×3 (90), and so on.
