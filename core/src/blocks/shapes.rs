@@ -1,8 +1,9 @@
 //! The pieces, each in every orientation it has: the seven tetrominoes (19
 //! ways round: an O looks the same every way, an I, S or Z two ways, the rest
 //! four), and some smaller and bigger ones: a three-block corner (4), lines of
-//! five, three and two (2 each), two blocks touching at a corner (2), and a
-//! 3 × 3 square (1). 32 shapes in all.
+//! five, three and two (2 each), two blocks touching at a corner (2), a 3 × 3
+//! square (1), and a big corner, three blocks along each side (4). 36 shapes in
+//! all.
 
 use serde::Serialize;
 use std::sync::OnceLock;
@@ -16,7 +17,7 @@ pub struct Kind {
     pub base: &'static [&'static str],
 }
 
-pub const KINDS: [Kind; 13] = [
+pub const KINDS: [Kind; 14] = [
     Kind { code: "I", name: "I", base: &["####"] },
     Kind { code: "O", name: "O", base: &["##", "##"] },
     Kind { code: "T", name: "T", base: &["###", ".#."] },
@@ -30,6 +31,7 @@ pub const KINDS: [Kind; 13] = [
     Kind { code: "I2", name: "line of two", base: &["##"] },
     Kind { code: "X", name: "diagonal pair", base: &["#.", ".#"] },
     Kind { code: "O3", name: "big square", base: &["###", "###", "###"] },
+    Kind { code: "V5", name: "big corner", base: &["#..", "#..", "###"] },
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

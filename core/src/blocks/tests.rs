@@ -6,11 +6,16 @@ use crate::rng::Rng;
 #[test]
 fn every_piece_every_way_round() {
     let shapes = all();
-    assert_eq!(shapes.len(), 32);
+    assert_eq!(shapes.len(), 36);
     let per_kind: Vec<usize> = (0..KINDS.len()).map(|k| of_kind(k).count()).collect();
-    assert_eq!(per_kind, [2, 1, 4, 2, 2, 4, 4, 4, 2, 2, 2, 2, 1], "I O T S Z J L, corner, lines of 5, 3, 2, diagonal, big square");
+    assert_eq!(per_kind, [2, 1, 4, 2, 2, 4, 4, 4, 2, 2, 2, 2, 1, 4], "I O T S Z J L, corner, lines of 5, 3, 2, diagonal, big square, big corner");
     let blocks: Vec<usize> = KINDS.iter().enumerate().map(|(k, _)| shapes[of_kind(k).next().unwrap()].cells.len()).collect();
-    assert_eq!(blocks, [4, 4, 4, 4, 4, 4, 4, 3, 5, 3, 2, 2, 9]);
+    assert_eq!(blocks, [4, 4, 4, 4, 4, 4, 4, 3, 5, 3, 2, 2, 9, 5]);
+    // The big corner: 3 × 3, all four ways round.
+    let big: Vec<_> = of_kind(13).map(|i| &shapes[i]).collect();
+    assert!(big.iter().all(|s| s.rows == 3 && s.cols == 3));
+    assert!(big.iter().any(|s| s.cells == vec![(0, 0), (1, 0), (2, 0), (2, 1), (2, 2)]), "└");
+    assert!(big.iter().any(|s| s.cells == vec![(0, 0), (0, 1), (0, 2), (1, 2), (2, 2)]), "┐");
     for s in shapes {
         assert!(s.cells.iter().any(|c| c.0 == 0) && s.cells.iter().any(|c| c.1 == 0), "normalised to the top-left");
     }
