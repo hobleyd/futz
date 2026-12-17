@@ -204,7 +204,9 @@ its data. Never uninstall Futz to reinstall it: that deletes your game in progre
 
 Every push to `main` runs `.github/workflows/release.yml`. It tests the engine, builds the app,
 runs the Swift tests, and uploads a signed build to TestFlight. Pull requests run the tests and
-the build only. The build number is the workflow run number. The upload needs these repository
+the build only. Each job fetches the dictionary from the private lexora repo's
+`db/dictionary.db`, with a read-only deploy key whose private half is the `LEXORA_DEPLOY_KEY`
+secret. The build number is the workflow run number. The upload needs these repository
 secrets, the same ones veyra uses:
 
 | Secret | Contents |

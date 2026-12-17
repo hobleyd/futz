@@ -17,6 +17,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # The dictionary (Collins words, so it's not in this repo): lexora's
+      # copy, read with a read-only deploy key.
+      - name: Fetch the dictionary
+        uses: actions/checkout@v7
+        with:
+          repository: hobleyd/lexora
+          ssh-key: ${{ secrets.LEXORA_DEPLOY_KEY }}
+          path: lexora
+          sparse-checkout: db/dictionary.db
+          sparse-checkout-cone-mode: false
+      - name: Install the dictionary
+        run: mkdir -p core/words && mv lexora/db/dictionary.db core/words/dict.db && rm -rf lexora
       - name: Test the Rust engine
         working-directory: core
         run: cargo test
@@ -30,6 +42,18 @@ jobs:
       - name: Select Xcode 27.2
         run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
       - uses: actions/checkout@v7
+      # The dictionary (Collins words, so it's not in this repo): lexora's
+      # copy, read with a read-only deploy key.
+      - name: Fetch the dictionary
+        uses: actions/checkout@v7
+        with:
+          repository: hobleyd/lexora
+          ssh-key: ${{ secrets.LEXORA_DEPLOY_KEY }}
+          path: lexora
+          sparse-checkout: db/dictionary.db
+          sparse-checkout-cone-mode: false
+      - name: Install the dictionary
+        run: mkdir -p core/words && mv lexora/db/dictionary.db core/words/dict.db && rm -rf lexora
       - name: Install build tools
         run: |
           brew install xcodegen
@@ -59,6 +83,18 @@ jobs:
       - name: Select Xcode 27.2
         run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
       - uses: actions/checkout@v7
+      # The dictionary (Collins words, so it's not in this repo): lexora's
+      # copy, read with a read-only deploy key.
+      - name: Fetch the dictionary
+        uses: actions/checkout@v7
+        with:
+          repository: hobleyd/lexora
+          ssh-key: ${{ secrets.LEXORA_DEPLOY_KEY }}
+          path: lexora
+          sparse-checkout: db/dictionary.db
+          sparse-checkout-cone-mode: false
+      - name: Install the dictionary
+        run: mkdir -p core/words && mv lexora/db/dictionary.db core/words/dict.db && rm -rf lexora
 
       # Fail here, by name, rather than deep inside codesign or altool.
       - name: Check signing secrets
