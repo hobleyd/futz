@@ -478,9 +478,7 @@ private struct CompletedCard: View {
                 .font(Library.serif(16, bold: true).monospacedDigit())
                 .foregroundStyle(Library.leather)
             if let word = game.sourceWord {
-                (Text("The letters spell ").font(Library.serif(16, italic: true))
-                    + Text(word.uppercased()).font(Library.serif(16, bold: true)))
-                    .foregroundStyle(Library.faded)
+                SourceWordLine(word: word)
             }
             Button(action: onNext) {
                 HStack(spacing: 8) {
@@ -509,6 +507,18 @@ private struct CompletedCard: View {
     }
 }
 
+/// "The letters spell" the word they were dealt from, in capitals.
+private struct SourceWordLine: View {
+    let word: String
+
+    var body: some View {
+        let lead = Text("The letters spell ").font(Library.serif(16, italic: true))
+        let spelled = Text(word.uppercased()).font(Library.serif(16, bold: true))
+        Text("\(lead)\(spelled)")
+            .foregroundStyle(Library.faded)
+    }
+}
+
 /// Given up: the game's over.
 private struct FinishedCard: View {
     let game: AnagramGame
@@ -529,9 +539,7 @@ private struct FinishedCard: View {
                     .foregroundStyle(Library.faded)
             }
             if let word = game.sourceWord {
-                (Text("The letters spell ").font(Library.serif(16, italic: true))
-                    + Text(word.uppercased()).font(Library.serif(16, bold: true)))
-                    .foregroundStyle(Library.faded)
+                SourceWordLine(word: word)
             }
             if game.found < game.total {
                 Text("The words in red were overdue.")
