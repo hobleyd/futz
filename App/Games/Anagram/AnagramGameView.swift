@@ -7,7 +7,7 @@ struct AnagramGameView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var traced = ""
     @State private var showFeedback = false
-    @State private var confirmReveal = false
+    @State private var confirmGiveUp = false
     /// Showing the words off the shelf in place of the crossword.
     @State private var showingShelf = false
     /// The arrow's down: the next square tapped shows its letter.
@@ -44,10 +44,10 @@ struct AnagramGameView: View {
             }
         }
         #endif
-        .confirmationDialog("Show every word?", isPresented: $confirmReveal, titleVisibility: .visible) {
-            Button("Show Every Word", role: .destructive) { Task { await store.reveal() } }
+        .confirmationDialog("Give up?", isPresented: $confirmGiveUp, titleVisibility: .visible) {
+            Button("Give Up", role: .destructive) { Task { await store.giveUp() } }
         } message: {
-            Text("That ends this puzzle.")
+            Text(giveUpMessage)
         }
         .sensoryFeedback(trigger: store.feedback) { _, new in
             switch new?.result {
@@ -118,7 +118,10 @@ struct AnagramGameView: View {
             .frame(height: Self.shelfBarHeight)
             .padding(.horizontal, 10)
             .padding(.top, 8)
-            if game.finished {
+            if game.completed {
+                CompletedCard(game: game, busy: store.busy, onNext: { Task { await store.nextPuzzle() } })
+                    .padding()
+            } else if game.finished {
                 FinishedCard(game: game,
                              onAnother: { Task { await store.start(length: game.letters.count) } },
                              onDone: { dismiss() })
@@ -150,7 +153,7 @@ struct AnagramGameView: View {
                 .font(Library.serif(18, bold: true))
                 .foregroundStyle(Library.ink)
             if let game = store.game {
-                Text("\(game.gridFound) of \(game.gridTotal) shelved · \(game.score) points")
+                Text("\(game.puzzle > 1 ? "No. \(game.puzzle) · " : "")\(game.gridFound) of \(game.gridTotal) shelved · \(game.score) points")
                     .font(Library.serif(13, italic: true).monospacedDigit())
                     .foregroundStyle(Library.faded)
                     .contentTransition(.numericText())
@@ -163,10 +166,20 @@ struct AnagramGameView: View {
         Menu {
             Button("Shuffle", systemImage: "shuffle") { store.shuffle() }
                 .disabled(store.game?.finished != false)
-            Button("Show Every Word", systemImage: "eye") { confirmReveal = true }
+            Button("Give Up", systemImage: "flag") { confirmGiveUp = true }
                 .disabled(store.game?.finished != false)
         } label: {
             Image(systemName: "ellipsis.circle")
+        }
+    }
+
+    private var giveUpMessage: String {
+        guard let game = store.game else { return "" }
+        let ends = "That shows every word and ends the game."
+        switch game.blanks {
+        case 0: return ends
+        case 1: return "\(ends) The blank square costs a point, leaving you \(game.score - 1)."
+        default: return "\(ends) The \(game.blanks) blank squares cost a point each, leaving you \(game.score - game.blanks)."
         }
     }
 
@@ -435,17 +448,19 @@ private struct ShelfBar: View {
     }
 }
 
-private struct FinishedCard: View {
+/// Every word in the crossword found: the score so far, while the next
+/// puzzle's dealt.
+private struct CompletedCard: View {
     let game: AnagramGame
-    var onAnother: () -> Void
-    var onDone: () -> Void
+    let busy: Bool
+    var onNext: () -> Void
 
     var body: some View {
         VStack(spacing: 8) {
-            Text(game.revealed ? "You shelved \(game.gridFound) of \(game.gridTotal)" : "Every volume shelved!")
+            Text("Every volume shelved!")
                 .font(Library.serif(24, bold: true))
                 .foregroundStyle(Library.ink)
-            Text("\(game.score) points · \(game.found) of \(game.total) words")
+            Text("\(game.score) points so far · \(game.found) of \(game.total) words")
                 .font(Library.serif(16, bold: true).monospacedDigit())
                 .foregroundStyle(Library.leather)
             if let word = game.sourceWord {
@@ -453,8 +468,59 @@ private struct FinishedCard: View {
                     + Text(word.uppercased()).font(Library.serif(16, bold: true)))
                     .foregroundStyle(Library.faded)
             }
+            Button(action: onNext) {
+                HStack(spacing: 8) {
+                    if busy { ProgressView().controlSize(.small) }
+                    Text("Next \(game.letters.count) Letters")
+                }
+            }
+            .buttonStyle(LibraryButtonStyle())
+            .disabled(busy)
+            .padding(.top, 6)
+        }
+        .frame(maxWidth: .infinity)
+        .padding()
+        .libraryCard(cornerRadius: 8)
+        .overlay(alignment: .topTrailing) {
+            Text("COMPLETE")
+                .font(Library.serif(13, bold: true))
+                .tracking(2)
+                .foregroundStyle(Library.stamp.opacity(0.8))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .overlay(RoundedRectangle(cornerRadius: 3).stroke(Library.stamp.opacity(0.8), lineWidth: 1.5))
+                .rotationEffect(.degrees(12))
+                .offset(x: -6, y: -8)
+        }
+    }
+}
+
+/// Given up: the game's over.
+private struct FinishedCard: View {
+    let game: AnagramGame
+    var onAnother: () -> Void
+    var onDone: () -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("You shelved \(game.gridFound) of \(game.gridTotal)")
+                .font(Library.serif(24, bold: true))
+                .foregroundStyle(Library.ink)
+            Text("\(game.score) points\(game.puzzle > 1 ? " · \(game.puzzle - 1) complete" : "") · \(game.found) of \(game.total) words")
+                .font(Library.serif(16, bold: true).monospacedDigit())
+                .foregroundStyle(Library.leather)
+            if game.blanks > 0 {
+                Text("Less \(game.blanks) for the blank \(game.blanks == 1 ? "square" : "squares")")
+                    .font(Library.serif(14, italic: true).monospacedDigit())
+                    .foregroundStyle(Library.faded)
+            }
+            if let word = game.sourceWord {
+                (Text("The letters spell ").font(Library.serif(16, italic: true))
+                    + Text(word.uppercased()).font(Library.serif(16, bold: true)))
+                    .foregroundStyle(Library.faded)
+            }
             if game.found < game.total {
-                Text(game.revealed ? "The words in red were overdue." : "The words in red got away.")
+                Text("The words in red were overdue.")
                     .font(Library.serif(14, italic: true))
                     .foregroundStyle(Library.stamp)
             }
@@ -471,18 +537,5 @@ private struct FinishedCard: View {
         .frame(maxWidth: .infinity)
         .padding()
         .libraryCard(cornerRadius: 8)
-        .overlay(alignment: .topTrailing) {
-            if !game.revealed {
-                Text("COMPLETE")
-                    .font(Library.serif(13, bold: true))
-                    .tracking(2)
-                    .foregroundStyle(Library.stamp.opacity(0.8))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(Library.stamp.opacity(0.8), lineWidth: 1.5))
-                    .rotationEffect(.degrees(12))
-                    .offset(x: -6, y: -8)
-            }
-        }
     }
 }

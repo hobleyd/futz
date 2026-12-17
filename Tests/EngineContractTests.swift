@@ -106,8 +106,12 @@ final class EngineContractTests: XCTestCase {
 
         let miss = try await anagrams.guess("qqq")
         XCTAssertEqual(miss.result, .notTheLetters)
-        let over = try await anagrams.reveal()
+        let none = try? await anagrams.next(grid: .phone)
+        XCTAssertNil(none, "not till the crossword's complete")
+        let over = try await anagrams.giveUp()
         XCTAssertTrue(over.finished)
+        XCTAssertFalse(over.completed)
+        XCTAssertEqual(over.score, shown.score - over.blanks)
         XCTAssertNotNil(over.sourceWord)
         XCTAssertTrue(over.words.allSatisfy { $0.word != nil })
 

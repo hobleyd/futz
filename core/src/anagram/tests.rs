@@ -78,9 +78,23 @@ fn a_puzzle_from_start_to_finish() {
     game.guess(last);
     assert!(game.completed());
     let view = game.view();
-    assert!(view.finished && !view.revealed);
+    assert!(view.finished && view.completed && !view.revealed);
     assert_eq!(view.grid_found, view.grid_total);
+    assert_eq!(view.blanks, 0);
     assert_eq!(view.source_word.as_deref(), Some("stare"));
+    let score = game.score();
+    game.give_up();
+    assert!(!game.revealed, "nothing to give up once it's completed");
+
+    // The next puzzle carries the score over.
+    let mut next = Game::dealt("y".into(), "plates", dictionary(), &mut rng);
+    next.lay_out(Limits::default(), &mut rng);
+    next.follows(&game);
+    assert_eq!(next.score(), score);
+    let view = next.view();
+    assert_eq!((view.score, view.carried, view.puzzle), (score, score, 2));
+    next.guess("tap");
+    assert_eq!(next.score(), score + next.points("tap") as i64);
 }
 
 #[test]
@@ -139,7 +153,7 @@ fn showing_a_letter_costs_the_letters_of_its_words() {
     assert_eq!(game.score(), first.word.len() as i64 - cost, "a letter you've found is free");
 
     assert!(game.show_letter(game.grid.rows + 3, 0).is_err(), "off the grid");
-    game.reveal();
+    game.give_up();
     assert!(game.show_letter(first.row, first.col).is_err(), "it's over");
 }
 
@@ -229,16 +243,28 @@ fn a_grid_is_at_least_as_wide_as_the_longest_word() {
 }
 
 #[test]
-fn revealing_shows_every_word() {
+fn giving_up_shows_every_word_for_a_point_a_blank_square() {
     let mut rng = Rng::seeded(2);
     let mut game = Game::dealt("x".into(), "plates", dictionary(), &mut rng);
     game.lay_out(Limits::default(), &mut rng);
-    game.guess("tap");
-    game.reveal();
+    game.carried = 40;
+    let squares: std::collections::BTreeSet<(usize, usize)> = game.grid.placements.iter().flat_map(|p| p.cells()).collect();
+    assert_eq!(game.blanks(), squares.len());
+    let word = game.grid.placements[0].clone();
+    game.guess(&word.word);
+    let blanks = squares.len() - word.word.len();
+    assert_eq!(game.blanks(), blanks, "a word found fills its squares");
+    let lone = squares.iter().copied().find(|&at| !word.cells().any(|c| c == at)).expect("a square off the first word");
+    game.show_letter(lone.0, lone.1).unwrap();
+    assert_eq!(game.blanks(), blanks - 1, "so does a letter shown");
+    let before = game.score();
+    game.give_up();
     assert!(game.finished() && !game.completed());
+    assert_eq!(game.score(), before - (blanks - 1) as i64);
     let view = game.view();
     assert!(view.words.iter().all(|w| w.word.is_some()));
     assert_eq!(view.words.iter().filter(|w| w.found).count(), 1);
+    assert_eq!(view.blanks, blanks - 1);
 }
 
 #[test]

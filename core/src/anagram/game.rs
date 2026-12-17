@@ -2,10 +2,12 @@
 //! a crossword (with the ones that don't fit kept aside), and the words found
 //! so far. Saved as JSON after every guess.
 //!
-//! Finding every word in the crossword completes the puzzle. A word scores a
-//! point a letter, or two a letter if it isn't in the crossword. Showing a
-//! letter in the crossword costs a point for each letter of the words through
-//! it (both, where two cross).
+//! Finding every word in the crossword completes the puzzle, and the game
+//! goes on to another with the score so far carried over. Giving up ends the
+//! game, for a point for each blank square left in the crossword. A word
+//! scores a point a letter, or two a letter if it isn't in the crossword.
+//! Showing a letter in the crossword costs a point for each letter of the
+//! words through it (both, where two cross).
 
 use super::crossword::{lay_out, Crossword, Limits};
 use super::dictionary::{letter_counts, makes, Dictionary};
@@ -35,7 +37,7 @@ pub struct Game {
     pub words: Vec<String>,
     /// Found so far, in the order found.
     pub found: Vec<String>,
-    /// The player asked to see every word.
+    /// The player gave up, which shows every word and ends the game.
     pub revealed: bool,
     /// The words laid out as a crossword. Saves from before there was one
     /// get one when they're loaded.
@@ -44,6 +46,12 @@ pub struct Game {
     /// Crossword cells (row, col) whose letter the player asked to see.
     #[serde(default)]
     pub shown: Vec<(usize, usize)>,
+    /// The score from the puzzles completed before this one in the game.
+    #[serde(default)]
+    pub carried: i64,
+    /// How many puzzles were completed before this one in the game.
+    #[serde(default)]
+    pub cleared: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -110,9 +118,20 @@ pub struct GameView {
     /// Words in the crossword found, and how many there are.
     pub grid_found: usize,
     pub grid_total: usize,
-    /// Can be below nothing, if letters shown cost more than words found.
+    /// The game's score: what's carried over plus this puzzle's. Can be
+    /// below nothing, if letters shown cost more than words found.
     pub score: i64,
+    /// The score from the puzzles completed before this one.
+    pub carried: i64,
+    /// Which puzzle of the game this is, from 1.
+    pub puzzle: u32,
+    /// Squares in the crossword still blank: giving up costs a point each.
+    pub blanks: usize,
+    /// The puzzle's over: completed (the game goes on) or given up.
     pub finished: bool,
+    /// Every word in the crossword found: on to the next puzzle.
+    pub completed: bool,
+    /// Given up: the game's over.
     pub revealed: bool,
 }
 
@@ -147,7 +166,15 @@ impl Game {
             revealed: false,
             grid: Crossword::default(),
             shown: Vec::new(),
+            carried: 0,
+            cleared: 0,
         }
+    }
+
+    /// Carries `before`'s score over to this puzzle, the next in its game.
+    pub fn follows(&mut self, before: &Game) {
+        self.carried = before.score();
+        self.cleared = before.cleared + 1;
     }
 
     /// Lays the words out as a crossword no bigger than `limits`.
@@ -178,6 +205,8 @@ impl Game {
             revealed: false,
             grid: Crossword::default(),
             shown: Vec::new(),
+            carried: 0,
+            cleared: 0,
         };
         game.lay_out(limits, rng);
         Ok(game)
@@ -195,7 +224,7 @@ impl Game {
         self.revealed || self.grid_done()
     }
 
-    /// Every word in the crossword found, none revealed.
+    /// Every word in the crossword found, without giving up.
     pub fn completed(&self) -> bool {
         !self.revealed && self.grid_done()
     }
@@ -205,10 +234,22 @@ impl Game {
         if self.grid.contains(word) { word.len() } else { word.len() * 2 }
     }
 
+    /// The game's score: what's carried over, plus this puzzle's words, less
+    /// the letters shown and, once given up, the squares left blank.
     pub fn score(&self) -> i64 {
         let words: usize = self.found.iter().map(|w| self.points(w)).sum();
         let shown: usize = self.shown.iter().map(|&(row, col)| self.letter_cost(row, col)).sum();
-        words as i64 - shown as i64
+        let blanks = if self.revealed { self.blanks() } else { 0 };
+        self.carried + words as i64 - shown as i64 - blanks as i64
+    }
+
+    /// Squares in the crossword with no letter showing: in no word found,
+    /// and not shown.
+    pub fn blanks(&self) -> usize {
+        let mut cells: Vec<(usize, usize)> = self.grid.placements.iter().flat_map(|p| p.cells()).collect();
+        cells.sort_unstable();
+        cells.dedup();
+        cells.into_iter().filter(|&(row, col)| !self.known(row, col) && !self.shown.contains(&(row, col))).count()
     }
 
     /// What showing the letter at (row, col) costs: the lengths of the words
@@ -266,8 +307,12 @@ impl Game {
         Guess::Found
     }
 
-    pub fn reveal(&mut self) {
-        self.revealed = true;
+    /// Ends the game, showing every word, for a point a blank square. A
+    /// puzzle already completed has none to give up.
+    pub fn give_up(&mut self) {
+        if !self.finished() {
+            self.revealed = true;
+        }
     }
 
     pub fn view(&self) -> GameView {
@@ -326,7 +371,11 @@ impl Game {
             grid_found: self.grid_found(),
             grid_total: self.grid.placements.len(),
             score: self.score(),
+            carried: self.carried,
+            puzzle: self.cleared + 1,
+            blanks: self.blanks(),
             finished,
+            completed: self.completed(),
             revealed: self.revealed,
         }
     }

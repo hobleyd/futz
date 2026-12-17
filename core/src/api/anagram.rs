@@ -11,16 +11,19 @@
 //! - `anagram.guess {word}`: `{result, game}`
 //! - `anagram.show_letter {row, col}`: shows the crossword's letter in that
 //!   cell, for a point a letter of the words through it
-//! - `anagram.reveal`: shows every word, ending the puzzle
+//! - `anagram.next {cols?, rows?}`: once every word in the crossword's been
+//!   found, deals another puzzle of as many letters, carrying the score over
+//! - `anagram.give_up`: shows every word and ends the game, for a point for
+//!   each square left blank in the crossword
 //! - `anagram.abandon`
 //! - `anagram.define {word}`: what a word means
 //!
-//! `catalog`, `new`, `enter` and `define` take `dictionary`, the path of
+//! `catalog`, `new`, `enter`, `next` and `define` take `dictionary`, the path of
 //! dict.db (the app ships it). It's read once and kept.
 //!
-//! A finished puzzle (every word in the crossword found, or revealed) is
-//! recorded with its score and its save cleared; the calls that finish one
-//! still return it.
+//! A game is a run of puzzles. A finished puzzle is recorded (as completed,
+//! or not); a completed one stays saved until `next` replaces it. Giving up
+//! records the game's score and clears its save; the call still returns it.
 
 use super::{arg, opt, Core};
 use crate::anagram::crossword::Limits;
@@ -47,18 +50,25 @@ pub fn handle(core: &Core, method: &str, args: &Value) -> Option<Result<Value>> 
         "enter" => enter(core, args),
         "guess" => guess(core, args),
         "show_letter" => show_letter(core, args),
-        "reveal" => core.with_anagram(Game::reveal).map(|(_, g)| json!(g.view())),
+        "next" => next_puzzle(core, args),
+        "give_up" => core.with_anagram(Game::give_up).map(|(_, g)| json!(g.view())),
         "abandon" => core.db().clear(GAME).map(|_| Value::Null),
         "define" => define(core, args),
         _ => Err(Error::new(format!("unknown method anagram.{method}"))),
     })
 }
 
+/// Where a puzzle's recorded, for how many are played and completed.
 fn category(game: &Game) -> String {
     match game.source {
         Source::Dealt => format!("len{}", game.letters.len()),
         Source::Entered => "own".into(),
     }
+}
+
+/// Where a game's score is recorded, by the category of its last puzzle.
+fn game_category(category: &str) -> String {
+    format!("{category}-game")
 }
 
 impl Core {
@@ -74,12 +84,17 @@ impl Core {
         Ok(Some(game))
     }
 
-    /// Saves a puzzle in play, or, once it's over, records it and clears it.
-    fn store_anagram(&self, game: &Game) -> Result<()> {
+    /// Saves a puzzle, recording it if it's just finished. A puzzle given
+    /// up ends the game: its score's recorded and its save cleared.
+    fn store_anagram(&self, game: &Game, was_finished: bool) -> Result<()> {
         let db = self.db();
-        if game.finished() {
-            let hints = u32::from(!game.completed());
-            db.record_result(GAME, &game.letters, Some(&category(game)), game.score() as f64, hints)?;
+        if game.finished() && !was_finished {
+            // The puzzle, for how many are played and completed. The score's
+            // the game's, recorded when it ends.
+            db.record_result(GAME, &game.letters, Some(&category(game)), 0.0, u32::from(!game.completed()))?;
+        }
+        if game.revealed {
+            db.record_result(GAME, &game.letters, Some(&game_category(&category(game))), game.score() as f64, 0)?;
             db.clear(GAME)
         } else {
             db.save(GAME, &serde_json::to_string(game)?)
@@ -90,8 +105,9 @@ impl Core {
     fn with_anagram<T>(&self, f: impl FnOnce(&mut Game) -> T) -> Result<(T, Game)> {
         let _turn = self.play.lock().unwrap_or_else(|e| e.into_inner());
         let mut game = self.load_anagram()?.ok_or_else(|| Error::new("There's no anagram puzzle in progress."))?;
+        let was_finished = game.finished();
         let out = f(&mut game);
-        self.store_anagram(&game)?;
+        self.store_anagram(&game, was_finished)?;
         Ok((out, game))
     }
 
@@ -112,10 +128,15 @@ impl Core {
 
     fn start_anagram(&self, game: Game) -> Result<Value> {
         let _turn = self.play.lock().unwrap_or_else(|e| e.into_inner());
+        self.begin_anagram(game)
+    }
+
+    /// Saves a new puzzle. Call with `play` held.
+    fn begin_anagram(&self, game: Game) -> Result<Value> {
         if let Some(word) = &game.source_word {
             self.db().mark_dealt(GAME, word)?;
         }
-        self.store_anagram(&game)?;
+        self.store_anagram(&game, false)?;
         Ok(json!(game.view()))
     }
 }
@@ -127,8 +148,11 @@ fn catalog(core: &Core, args: &Value) -> Result<Value> {
     for length in LENGTHS {
         let category = format!("len{length}");
         let stats = db.stats(GAME, &category)?;
-        let (_, best) = db.high_score(GAME, &category)?;
-        let best = best.map(|b| b as u64).filter(|&b| b > 0);
+        // Games' scores, and from before a game went on past one puzzle,
+        // the puzzles' (which are recorded as nothing now).
+        let (_, best_game) = db.high_score(GAME, &game_category(&category))?;
+        let (_, best_puzzle) = db.high_score(GAME, &category)?;
+        let best = [best_game, best_puzzle].into_iter().flatten().map(|b| b as i64).max().filter(|&b| b > 0);
         lengths.push(json!({ "length": length, "played": stats.solved, "completed": stats.clean, "best_score": best }));
     }
     let in_progress = db.load(GAME)?.is_some();
@@ -141,8 +165,6 @@ fn catalog(core: &Core, args: &Value) -> Result<Value> {
     }))
 }
 
-/// The letters of a random word `length` long, one not dealt before if it
-/// can find one, that makes at least `length` words.
 /// The crossword's limits from a call's `cols` and `rows`.
 fn limits(args: &Value) -> Limits {
     let default = Limits::default();
@@ -154,6 +176,26 @@ fn limits(args: &Value) -> Limits {
 
 fn new_game(core: &Core, args: &Value) -> Result<Value> {
     let length: usize = arg(args, "length")?;
+    let game = deal(core, args, length)?;
+    core.start_anagram(game)
+}
+
+/// The next puzzle of the game, once every word in the crossword's found:
+/// as many letters, dealt, with the score carried over.
+fn next_puzzle(core: &Core, args: &Value) -> Result<Value> {
+    let _turn = core.play.lock().unwrap_or_else(|e| e.into_inner());
+    let done = core.load_anagram()?.ok_or_else(|| Error::new("There's no anagram puzzle in progress."))?;
+    if !done.completed() {
+        return Err(Error::new("Find every word in the crossword first."));
+    }
+    let mut game = deal(core, args, done.letters.len())?;
+    game.follows(&done);
+    core.begin_anagram(game)
+}
+
+/// The letters of a random word `length` long, one not dealt before if it
+/// can find one, that makes at least `length` words, laid out.
+fn deal(core: &Core, args: &Value, length: usize) -> Result<Game> {
     if !(MIN_WORD..=MAX_LETTERS).contains(&length) {
         return Err(Error::new(format!("Pick a length from {MIN_WORD} to {MAX_LETTERS}.")));
     }
@@ -181,7 +223,7 @@ fn new_game(core: &Core, args: &Value) -> Result<Value> {
     game.id = rng.id();
     game.lay_out(limits(args), &mut rng);
     *core.rng() = rng;
-    core.start_anagram(game)
+    Ok(game)
 }
 
 fn enter(core: &Core, args: &Value) -> Result<Value> {

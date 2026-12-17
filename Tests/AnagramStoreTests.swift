@@ -5,6 +5,7 @@ import XCTest
 final class AnagramStoreTests: XCTestCase {
     private func store(_ fake: FakeAnagramService = FakeAnagramService()) async -> (AnagramStore, FakeAnagramService) {
         let store = AnagramStore(service: fake)
+        store.nextPuzzleDelay = .zero
         await store.load()
         return (store, fake)
     }
@@ -44,27 +45,38 @@ final class AnagramStoreTests: XCTestCase {
         XCTAssertNil(store.lastFound)
     }
 
-    func testFindingTheCrosswordsWordsFinishesThePuzzle() async {
+    func testCompletingTheCrosswordGoesOnToTheNextPuzzle() async {
         let (store, fake) = await store()
+        store.gridLimits = GridLimits(cols: 11, rows: 7)
         await store.guess("TEA")
         XCTAssertEqual(store.game?.score, 6, "off the grid: double")
         XCTAssertEqual(store.lastExtra, "tea")
         await store.guess("EAT")
         XCTAssertEqual(store.lastExtra, "tea", "eat's in the crossword")
         XCTAssertEqual(store.game?.finished, false)
-        for w in AnagramGame.sampleGrid { await store.guess(w.uppercased()) }
-        XCTAssertEqual(store.game?.finished, true)
-        XCTAssertEqual(store.game?.score, 12)
-        XCTAssertNil(store.inProgress)
+        XCTAssertTrue(fake.nexts.isEmpty)
         await store.guess("ATE")
-        XCTAssertEqual(fake.guesses.count, 3, "nothing more once it's over")
+        XCTAssertEqual(fake.nexts, [GridLimits(cols: 11, rows: 7)], "a crossword that fits")
+        XCTAssertEqual(store.game?.id, "a2")
+        XCTAssertEqual(store.game?.puzzle, 2)
+        XCTAssertEqual(store.game?.score, 12, "the score carried over")
+        XCTAssertEqual(store.game?.found, 0)
+        XCTAssertNil(store.lastExtra)
+        XCTAssertEqual(store.inProgress?.id, "a2")
+    }
+
+    func testAPuzzleLeftCompletedGoesOnWhenLoaded() async {
+        let (store, fake) = await store(FakeAnagramService(game: .sample(found: AnagramGame.sampleGrid)))
+        XCTAssertEqual(fake.nexts.count, 1)
+        XCTAssertEqual(store.game?.carried, 6)
+        XCTAssertEqual(store.game?.finished, false)
     }
 
     func testShowingALetterAsksTheEngine() async {
         let (store, fake) = await store()
         await store.showLetter(row: 2, col: 1)
         XCTAssertEqual(fake.shownCells, [[2, 1]])
-        await store.reveal()
+        await store.giveUp()
         await store.showLetter(row: 1, col: 1)
         XCTAssertEqual(fake.shownCells.count, 1, "not once it's over")
     }
@@ -77,12 +89,18 @@ final class AnagramStoreTests: XCTestCase {
         XCTAssertEqual(fake.limits, [GridLimits(cols: 11, rows: 7), GridLimits(cols: 11, rows: 7)])
     }
 
-    func testRevealShowsEveryWord() async {
-        let (store, _) = await store()
+    func testGivingUpShowsEveryWordForAPointABlankSquare() async {
+        let (store, fake) = await store()
         await store.guess("EAT")
-        await store.reveal()
+        XCTAssertEqual(store.game?.blanks, 2)
+        await store.giveUp()
         XCTAssertEqual(store.game?.revealed, true)
+        XCTAssertEqual(store.game?.score, 3 - 2)
         XCTAssertTrue(store.game?.words.allSatisfy { $0.word != nil } ?? false)
+        XCTAssertNil(store.inProgress, "the game's over")
+        await store.guess("ATE")
+        XCTAssertEqual(fake.guesses, ["eat"], "nothing more once it's over")
+        XCTAssertTrue(fake.nexts.isEmpty)
     }
 
     func testShuffleMovesTheLetters() async {

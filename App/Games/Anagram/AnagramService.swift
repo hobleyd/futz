@@ -12,7 +12,11 @@ protocol AnagramService: Sendable {
     /// Shows the crossword's letter at (row, col), for a point a letter of
     /// the words through it.
     func showLetter(row: Int, col: Int) async throws -> AnagramGame
-    func reveal() async throws -> AnagramGame
+    /// Once the crossword's complete, another puzzle of as many letters,
+    /// with the score carried over.
+    func next(grid: GridLimits) async throws -> AnagramGame
+    /// Shows every word and ends the game, for a point a blank square.
+    func giveUp() async throws -> AnagramGame
     func abandon() async throws
     func define(_ word: String) async throws -> WordDefinition
 }
@@ -68,8 +72,12 @@ struct EngineAnagramService: AnagramService {
         try await engine.call("anagram.show_letter", ["row": row, "col": col], as: AnagramGame.self)
     }
 
-    func reveal() async throws -> AnagramGame {
-        try await engine.call("anagram.reveal", [:], as: AnagramGame.self)
+    func next(grid: GridLimits) async throws -> AnagramGame {
+        try await engine.call("anagram.next", withDictionary(["cols": grid.cols, "rows": grid.rows]), as: AnagramGame.self)
+    }
+
+    func giveUp() async throws -> AnagramGame {
+        try await engine.call("anagram.give_up", [:], as: AnagramGame.self)
     }
 
     func abandon() async throws {

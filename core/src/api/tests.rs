@@ -133,13 +133,51 @@ fn an_anagram_puzzle_through_the_api() {
 
     let out = call(&core, "anagram.guess", json!({ "word": "zzz" }));
     assert_eq!(out["result"], "not_the_letters");
-    let revealed = call(&core, "anagram.reveal", json!({}));
-    assert_eq!(revealed["finished"], true);
-    assert!(revealed["source_word"].is_string());
-    assert!(call(&core, "anagram.current", json!({})).is_null(), "a finished puzzle's save is cleared");
+    assert!(core.call("anagram.next", &with_dict(json!({}))).is_err(), "not till it's completed");
+    let over = call(&core, "anagram.give_up", json!({}));
+    assert_eq!(over["finished"], true);
+    assert_eq!(over["completed"], false);
+    assert!(over["source_word"].is_string());
+    assert_eq!(over["score"], -over["blanks"].as_i64().unwrap(), "a point a blank square");
+    assert!(call(&core, "anagram.current", json!({})).is_null(), "a game given up's save is cleared");
     let cat = call(&core, "anagram.catalog", with_dict(json!({})));
     assert_eq!(cat["lengths"][3]["played"], 1);
     assert_eq!(cat["lengths"][3]["completed"], 0);
+}
+
+#[test]
+fn a_completed_puzzle_goes_on_to_the_next() {
+    let core = core();
+    let game = call(&core, "anagram.new", with_dict(json!({ "length": 5 })));
+    // The crossword's words, from the save.
+    let saved: crate::anagram::game::Game = serde_json::from_str(&core.db().load("anagram").unwrap().unwrap()).unwrap();
+    let mut done = Value::Null;
+    for p in &saved.grid.placements {
+        done = call(&core, "anagram.guess", json!({ "word": p.word }))["game"].clone();
+    }
+    assert_eq!(done["completed"], true);
+    let score = done["score"].as_i64().unwrap();
+    assert!(score > 0);
+    assert_eq!(call(&core, "anagram.current", json!({}))["id"], game["id"], "kept till the next is dealt");
+    call(&core, "anagram.give_up", json!({}));
+    assert_eq!(call(&core, "anagram.current", json!({}))["completed"], true, "nothing to give up");
+
+    let next = call(&core, "anagram.next", with_dict(json!({ "cols": 9, "rows": 6 })));
+    assert_ne!(next["id"], game["id"]);
+    assert_eq!(next["letters"].as_str().unwrap().len(), 5);
+    assert_eq!((next["score"].as_i64(), next["carried"].as_i64(), next["puzzle"].as_u64()), (Some(score), Some(score), Some(2)));
+    let cat = call(&core, "anagram.catalog", with_dict(json!({})));
+    assert_eq!(cat["lengths"][1]["played"], 1);
+    assert_eq!(cat["lengths"][1]["completed"], 1);
+    assert!(cat["lengths"][1]["best_score"].is_null(), "the game's not over");
+
+    let over = call(&core, "anagram.give_up", json!({}));
+    assert_eq!(over["score"].as_i64().unwrap(), score - over["blanks"].as_i64().unwrap());
+    let cat = call(&core, "anagram.catalog", with_dict(json!({})));
+    assert_eq!(cat["lengths"][1]["played"], 2);
+    assert_eq!(cat["lengths"][1]["completed"], 1);
+    let best = over["score"].as_i64().unwrap();
+    assert_eq!(cat["lengths"][1]["best_score"], if best > 0 { json!(best) } else { Value::Null });
 }
 
 #[test]
@@ -151,9 +189,12 @@ fn finding_every_word_of_your_own_letters() {
     for (i, w) in ["act", "cat"].iter().enumerate() {
         let out = call(&core, "anagram.guess", json!({ "word": w }));
         assert_eq!(out["result"], "found", "{w}");
-        assert_eq!(out["game"]["finished"], i == 1);
+        assert_eq!(out["game"]["completed"], i == 1);
     }
-    assert!(call(&core, "anagram.current", json!({})).is_null());
+    let next = call(&core, "anagram.next", with_dict(json!({})));
+    assert_eq!((next["source"].as_str(), next["letters"].as_str().map(str::len)), (Some("dealt"), Some(3)));
+    assert_eq!(next["carried"], 6);
+    call(&core, "anagram.abandon", json!({}));
     assert!(core.call("anagram.guess", &json!({ "word": "cat" })).is_err(), "nothing in progress");
     assert!(core.call("anagram.enter", &with_dict(json!({ "letters": "x" }))).is_err());
 }

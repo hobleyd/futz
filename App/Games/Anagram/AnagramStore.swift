@@ -24,6 +24,8 @@ final class AnagramStore {
     private(set) var busy = false
     /// How big a new puzzle's crossword can be, from the size of the screen.
     var gridLimits = GridLimits.phone
+    /// How long a completed crossword shows before the next puzzle's dealt.
+    var nextPuzzleDelay: Duration = .seconds(2)
 
     struct Feedback: Equatable {
         let word: String
@@ -48,11 +50,14 @@ final class AnagramStore {
         } catch {
             self.error = error.localizedDescription
         }
+        // Left on a completed puzzle: deal the next.
+        if game?.completed == true { await nextPuzzle() }
     }
 
-    /// The puzzle in progress, if there's one that isn't over.
+    /// The game in progress, if there's one that isn't over: a puzzle being
+    /// played, or one just completed with the next to come.
     var inProgress: AnagramGame? {
-        guard let game, !game.finished else { return nil }
+        guard let game, !game.revealed else { return nil }
         return game
     }
 
@@ -131,7 +136,26 @@ final class AnagramStore {
                 lastFound = lower
                 if out.game.words.contains(where: { $0.word == lower && !$0.inGrid }) { lastExtra = lower }
             }
-            if out.game.finished { catalog = try? await service.catalog() }
+            if out.game.completed {
+                catalog = try? await service.catalog()
+                try? await Task.sleep(for: nextPuzzleDelay)
+                await nextPuzzle()
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Once the crossword's complete, deals another puzzle of as many
+    /// letters, with the score carried over.
+    func nextPuzzle() async {
+        guard let done = game, done.completed, !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let next = try await service.next(grid: gridLimits)
+            // Unless something else took the completed puzzle's place meanwhile.
+            if game?.id == done.id { setGame(next) }
         } catch {
             self.error = error.localizedDescription
         }
@@ -148,11 +172,11 @@ final class AnagramStore {
         }
     }
 
-    /// Shows every word, which ends the puzzle.
-    func reveal() async {
+    /// Shows every word and ends the game, for a point a blank square.
+    func giveUp() async {
         guard game?.finished == false else { return }
         do {
-            game = try await service.reveal()
+            game = try await service.giveUp()
             feedback = nil
             catalog = try? await service.catalog()
         } catch {

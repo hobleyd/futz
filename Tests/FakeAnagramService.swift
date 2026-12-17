@@ -13,6 +13,8 @@ final class FakeAnagramService: AnagramService, @unchecked Sendable {
     private(set) var limits: [GridLimits] = []
     /// The cells asked to show a letter of.
     private(set) var shownCells: [[Int]] = []
+    /// The grid limits each next puzzle was asked for.
+    private(set) var nexts: [GridLimits] = []
 
     init(game: AnagramGame = .sample()) {
         self.game = game
@@ -49,8 +51,14 @@ final class FakeAnagramService: AnagramService, @unchecked Sendable {
         return game
     }
 
-    func reveal() async throws -> AnagramGame {
-        game = AnagramGame.sample(found: game.words.compactMap(\.word), revealed: true)
+    func next(grid: GridLimits) async throws -> AnagramGame {
+        lock.withLock { nexts.append(grid) }
+        game = AnagramGame.sample(id: "a\(game.puzzle + 1)", carried: game.score, puzzle: game.puzzle + 1)
+        return game
+    }
+
+    func giveUp() async throws -> AnagramGame {
+        game = game.with(found: game.words.filter(\.found).compactMap(\.word), revealed: true)
         return game
     }
 
@@ -66,8 +74,10 @@ extension AnagramGame {
     /// The crossword: EAT across, ATE down through its A, TEA left over.
     static let sampleGrid = ["eat", "ate"]
 
-    static func sample(found: [String] = [], revealed: Bool = false) -> AnagramGame {
-        let finished = revealed || sampleGrid.allSatisfy(found.contains)
+    static func sample(id: String = "a1", found: [String] = [], revealed: Bool = false, carried: Int = 0,
+                       puzzle: Int = 1) -> AnagramGame {
+        let completed = !revealed && sampleGrid.allSatisfy(found.contains)
+        let finished = revealed || completed
         let shown = { (w: String) in found.contains(w) || finished ? w : nil }
         let words = sampleWords.map {
             Word(length: 3, word: shown($0), found: found.contains($0), inGrid: sampleGrid.contains($0),
@@ -77,14 +87,22 @@ extension AnagramGame {
             Entry(row: 0, col: 0, across: true, length: 3, word: shown("eat"), found: found.contains("eat")),
             Entry(row: 0, col: 1, across: false, length: 3, word: shown("ate"), found: found.contains("ate")),
         ], shown: [])
-        let score = words.filter(\.found).map(\.points).reduce(0, +)
-        return AnagramGame(id: "a1", letters: "tae", source: "dealt", sourceWord: finished ? "eat" : nil, words: words,
+        // The squares: EAT's three, and ATE's two below its A.
+        let filled = Set((found.contains("eat") ? [[0, 0], [0, 1], [0, 2]] : []) + (found.contains("ate") ? [[0, 1], [1, 1], [2, 1]] : []))
+        let blanks = 5 - filled.count
+        let score = carried + words.filter(\.found).map(\.points).reduce(0, +) - (revealed ? blanks : 0)
+        return AnagramGame(id: id, letters: "tae", source: "dealt", sourceWord: finished ? "eat" : nil, words: words,
                            found: found.count, total: sampleWords.count, grid: grid,
                            gridFound: sampleGrid.filter(found.contains).count, gridTotal: sampleGrid.count, score: score,
-                           finished: finished, revealed: revealed)
+                           carried: carried, puzzle: puzzle, blanks: blanks, finished: finished, completed: completed,
+                           revealed: revealed)
+    }
+
+    func with(found: [String], revealed: Bool) -> AnagramGame {
+        .sample(id: id, found: found, revealed: revealed, carried: carried, puzzle: puzzle)
     }
 
     func finding(_ word: String) -> AnagramGame {
-        .sample(found: words.compactMap { $0.found ? $0.word : nil } + [word], revealed: revealed)
+        with(found: words.compactMap { $0.found ? $0.word : nil } + [word], revealed: revealed)
     }
 }

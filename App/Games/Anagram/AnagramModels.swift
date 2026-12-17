@@ -23,7 +23,8 @@ struct AnagramCatalog: Codable, Equatable, Sendable {
 
 /// A puzzle (core/src/anagram/game.rs): the letters, a slot for every word
 /// they make (shortest first), and as many of them as fit laid out as a
-/// crossword. Finding every word in the crossword completes it.
+/// crossword. Finding every word in the crossword completes it, and the game
+/// goes on to another with the score carried over; giving up ends the game.
 struct AnagramGame: Codable, Equatable, Sendable {
     struct Word: Codable, Hashable, Sendable {
         let length: Int
@@ -80,10 +81,21 @@ struct AnagramGame: Codable, Equatable, Sendable {
     /// Words in the crossword found, and how many there are.
     let gridFound: Int
     let gridTotal: Int
-    /// Can go below nothing: each letter shown costs a point a letter of
-    /// the words through it.
+    /// The game's: what's carried over plus this puzzle's. Can go below
+    /// nothing: each letter shown costs a point a letter of the words
+    /// through it, and giving up a point a blank square.
     let score: Int
+    /// The score from the puzzles completed before this one.
+    let carried: Int
+    /// Which puzzle of the game this is, from 1.
+    let puzzle: Int
+    /// Squares in the crossword still blank: giving up costs a point each.
+    let blanks: Int
+    /// The puzzle's over: completed (the game goes on) or given up.
     let finished: Bool
+    /// Every word in the crossword found: on to the next puzzle.
+    let completed: Bool
+    /// Given up: the game's over.
     let revealed: Bool
 }
 
