@@ -139,12 +139,24 @@ struct AnagramGameView: View {
                     .padding(.bottom, 8)
             }
         }
+        .onChange(of: store.feedback?.id) { showWhereWordIs() }
         .task(id: store.feedback?.id) {
             guard store.feedback != nil else { return }
             showFeedback = true
             try? await Task.sleep(for: .seconds(1.6))
             showFeedback = false
         }
+    }
+
+    /// A word found (or found again) goes where it is: the crossword, or
+    /// off the shelf, whichever's showing. Going back is up to the player.
+    private func showWhereWordIs() {
+        guard let feedback = store.feedback, feedback.result == .found || feedback.result == .alreadyFound,
+              let word = store.game?.words.first(where: { $0.word == feedback.word.lowercased() }) else { return }
+        let toShelf = !word.inGrid
+        guard toShelf != showingShelf else { return }
+        if toShelf { picking = false }
+        withAnimation(.snappy) { showingShelf = toShelf }
     }
 
     private var header: some View {
@@ -276,6 +288,8 @@ private struct WordList: View {
             }
             .onChange(of: scrollToken) { scroll(proxy) }
             .onChange(of: highlight) { scroll(proxy) }
+            // Shown for a word just found: straight to it.
+            .onAppear { scroll(proxy) }
         }
     }
 
