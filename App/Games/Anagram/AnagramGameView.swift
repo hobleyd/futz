@@ -285,14 +285,21 @@ private struct WordList: View {
                 .padding()
             }
             .onChange(of: highlight) { scroll(proxy) }
-            // Shown for a word just found: straight to it.
-            .onAppear { scroll(proxy) }
+            // Shown for a word just found: straight to it, once the columns
+            // are laid out.
+            .onChange(of: width) { old, _ in if old == 0 { scroll(proxy) } }
         }
     }
 
     private func scroll(_ proxy: ScrollViewProxy) {
-        guard let highlight, let i = words.firstIndex(where: { $0.word == highlight }) else { return }
-        withAnimation { proxy.scrollTo(i, anchor: .center) }
+        guard width > 0, let highlight, let i = words.firstIndex(where: { $0.word == highlight }) else { return }
+        withAnimation { proxy.scrollTo(Anchor(index: i), anchor: .center) }
+    }
+
+    /// A word's place to scroll to. Its own type, as a bare index would also
+    /// match a row (named by its first word) or a group (named by its length).
+    private struct Anchor: Hashable {
+        let index: Int
     }
 
     /// A group's words in as many equal columns as fit the widest of them.
@@ -311,7 +318,7 @@ private struct WordList: View {
                             .onTapGesture { if let w = item.word.word { onDefine(w) } }
                             .accessibilityAddTraits(item.word.word == nil ? [] : .isButton)
                             .accessibilityHint(item.word.word == nil ? "" : "Shows its definition")
-                            .id(item.index)
+                            .id(Anchor(index: item.index))
                     }
                 }
             }
