@@ -125,7 +125,6 @@ final class AnagramStore {
         }
         if game.words.contains(where: { $0.word == lower }) {
             feedback = Feedback(word: word, result: .alreadyFound)
-            lastFound = lower
             return
         }
         do {

@@ -78,7 +78,7 @@ struct AnagramGameView: View {
         return VStack(spacing: 0) {
             Group {
                 if onShelf {
-                    WordList(words: extras, finished: game.finished, highlight: store.lastFound, scrollToken: store.feedback?.id,
+                    WordList(words: extras, finished: game.finished, highlight: store.lastFound,
                              onDefine: { defining = DefinedWord(word: $0) })
                         .frame(maxHeight: .infinity, alignment: .top)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -148,10 +148,11 @@ struct AnagramGameView: View {
         }
     }
 
-    /// A word found (or found again) goes where it is: the crossword, or
-    /// off the shelf, whichever's showing. Going back is up to the player.
+    /// A word just found goes where it is: the crossword, or off the shelf,
+    /// whichever's showing. Going back is up to the player. A repeat or a
+    /// miss only shows its message.
     private func showWhereWordIs() {
-        guard let feedback = store.feedback, feedback.result == .found || feedback.result == .alreadyFound,
+        guard let feedback = store.feedback, feedback.result == .found,
               let word = store.game?.words.first(where: { $0.word == feedback.word.lowercased() }) else { return }
         let toShelf = !word.inGrid
         guard toShelf != showingShelf else { return }
@@ -244,9 +245,6 @@ private struct WordList: View {
     let finished: Bool
     /// The word just found, to scroll to and light up.
     let highlight: String?
-    /// Changes with each guess, so finding (or re-tracing) the same word
-    /// scrolls to it again.
-    let scrollToken: UUID?
     /// A found (or revealed) word was tapped.
     var onDefine: (String) -> Void
     @State private var width: CGFloat = 0
@@ -286,7 +284,6 @@ private struct WordList: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 .padding()
             }
-            .onChange(of: scrollToken) { scroll(proxy) }
             .onChange(of: highlight) { scroll(proxy) }
             // Shown for a word just found: straight to it.
             .onAppear { scroll(proxy) }

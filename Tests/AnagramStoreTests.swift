@@ -36,6 +36,9 @@ final class AnagramStoreTests: XCTestCase {
         await store.guess("EAT")
         XCTAssertEqual(store.feedback?.result, .alreadyFound)
         XCTAssertEqual(fake.guesses, ["eat"])
+        await store.guess("TEA")
+        await store.guess("EAT")
+        XCTAssertEqual(store.lastFound, "tea", "a repeat doesn't move the highlight")
     }
 
     func testAWordNotInTheDictionary() async {
