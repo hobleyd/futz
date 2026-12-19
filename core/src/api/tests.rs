@@ -306,3 +306,54 @@ fn a_game_of_blocks_through_the_api() {
     assert_eq!(cat["played"], 1);
     assert_eq!(cat["best"], game["score"]);
 }
+
+#[test]
+fn a_board_of_hexes_through_the_api() {
+    let core = core();
+    let cat = call(&core, "hexes.catalog", json!({}));
+    let levels = cat["levels"].as_array().unwrap();
+    assert_eq!(levels.len(), 5);
+    assert_eq!(levels[0]["level"]["id"], "novice");
+    assert_eq!(levels[0]["played"], 0);
+    assert_eq!(cat["in_progress"], false);
+    assert!(call(&core, "hexes.current", json!({})).is_null());
+    assert!(core.call("hexes.new", &json!({ "level": "muggle" })).is_err());
+
+    let game = call(&core, "hexes.new", json!({ "level": "novice" }));
+    assert_eq!(game["cells"].as_array().unwrap().len(), 19);
+    assert_eq!(game["cells"][9], json!([0, 0]));
+    assert_eq!(game["total"], 30);
+    assert_eq!(game["clear_at"], 10);
+    assert_eq!(call(&core, "hexes.current", json!({}))["id"], game["id"]);
+
+    let stacks = game["stacks"].as_array().unwrap();
+    let from = stacks.iter().position(|s| !s.as_array().unwrap().is_empty()).unwrap();
+    let to = stacks.iter().position(|s| s.as_array().unwrap().is_empty()).unwrap();
+    let full = stacks.iter().rposition(|s| !s.as_array().unwrap().is_empty() && *s != stacks[from]).unwrap();
+    let refused = call(&core, "hexes.move", json!({ "from": from, "to": full }));
+    assert!(refused["move"].is_null(), "not onto a stack");
+    let out = call(&core, "hexes.move", json!({ "from": from, "to": to }));
+    assert_eq!(out["move"]["from"], from);
+    assert!(out["move"]["moved"].as_u64().unwrap() >= 1);
+    assert_eq!(out["game"]["moves"], 1);
+    assert_eq!(out["game"]["can_undo"], true);
+    let undone = call(&core, "hexes.undo", json!({}));
+    assert_eq!(undone["stacks"], game["stacks"]);
+    call(&core, "hexes.move", json!({ "from": from, "to": to }));
+    assert_eq!(call(&core, "hexes.restart", json!({}))["stacks"], game["stacks"]);
+    assert!(core.call("hexes.move", &json!({ "from": 99, "to": 0 })).is_err());
+
+    let over = call(&core, "hexes.finish", json!({}));
+    assert_eq!(over["over"], true);
+    assert_eq!(over["cleared"], false);
+    assert!(call(&core, "hexes.current", json!({})).is_null(), "a finished game's save is cleared");
+    let cat = call(&core, "hexes.catalog", json!({}));
+    assert_eq!(cat["levels"][0]["played"], 1);
+    assert_eq!(cat["levels"][0]["best"], 0);
+    assert_eq!(cat["levels"][0]["cleared"], 0);
+
+    call(&core, "hexes.new", json!({ "level": "archmage" }));
+    call(&core, "hexes.abandon", json!({}));
+    assert!(call(&core, "hexes.current", json!({})).is_null());
+    assert_eq!(call(&core, "hexes.catalog", json!({}))["levels"][4]["played"], 0, "abandoned isn't recorded");
+}

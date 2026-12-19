@@ -7,10 +7,11 @@ struct FutzApp: App {
     @State private var anagram = AnagramStore(service: EngineAnagramService.shared)
     @State private var lab = LabStore(service: EngineLabService.shared)
     @State private var blocks = BlocksStore(service: EngineBlocksService.shared)
+    @State private var hexes = HexesStore(service: EngineHexesService.shared)
 
     var body: some Scene {
         WindowGroup {
-            HomeView(navigator: navigator, sudoku: sudoku, anagram: anagram, lab: lab, blocks: blocks)
+            HomeView(navigator: navigator, sudoku: sudoku, anagram: anagram, lab: lab, blocks: blocks, hexes: hexes)
         }
     }
 }

@@ -1,6 +1,6 @@
 # Futz
 
-An iPhone app of the time-wasting games I like to play, done better: Sudoku, Anagrams, Mad Lab and Toy Blocks.
+An iPhone app of the time-wasting games I like to play, done better: Sudoku, Anagrams, Mad Lab, Toy Blocks and Hexes.
 
 ## Sudoku
 
@@ -98,6 +98,24 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
 - **It's over when none of your pieces will fit.** Nothing marks a piece that has nowhere to
   go: seeing it coming is up to you. Futz keeps your best score.
 
+## Hexes
+
+- **Stacks of hexagonal tiles on a honeycomb.** Tap a stack to pick it up (the run of one
+  colour on top lifts), then tap an empty cell: that run hops over, tile by tile. Then every
+  stack touching that cell with the same colour on top adds its top run to the pile.
+- **Ten of a colour, and nothing else, fly away** into the night sky, and score a point a tile.
+  The new pile is always one colour (it started on an empty cell), so it flies as soon as it
+  reaches ten. A run of ten or more sitting on other colours has to be moved first.
+- **Empty the board** to win. Every board deals ten tiles of each colour, in runs of one to
+  three. If every cell fills up, nothing can move: undo, or end the game for the points so far.
+- **Five levels**, from Novice (3 colours, 9 stacks on 19 cells) to Archmage (10 colours, 26
+  stacks on 37 cells). A search clears every level's boards in testing; a greedy player clears
+  88% of Novice boards and none of Archmage's.
+- **Each colour is a gem with a symbol** on the top tile, so they can be told apart without
+  telling colours apart. Undo as often as you like, or restart.
+- Each level counts the games played and the boards cleared, with your best score and the fewest
+  moves you've cleared one in.
+
 ## How it's built
 
     core/src/
@@ -120,6 +138,9 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
       blocks/
         shapes.rs       the pieces (tetrominoes and the rest) in every orientation
         game.rs         the board, the hand, placing a piece, clearing lines, scoring
+      hexes/
+        board.rs        the honeycomb, the rule of a move, dealing a board
+        game.rs         a board in play: moves, undo, restart, the score
       db.rs             SQLite: game in progress, results, puzzles dealt
       api/              what the app can call, one module per game
       ffi.rs            the C function Swift calls
@@ -134,6 +155,7 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
       Games/Anagram/    service, store, views, and the letter wheel
       Games/Lab/        Mad Lab: service, store, views, the flask and the reagents
       Games/Blocks/     Toy Blocks: service, store, views, the wooden blocks
+      Games/Hexes/      Hexes: service, store, views, the gem tiles and the night sky
     Tests/              XCTest: the store against a fake, the real engine's contract
     tools/              icon, install-to-iPhone, simulator
 

@@ -184,4 +184,38 @@ final class EngineContractTests: XCTestCase {
         let current = try await blocks.current()
         XCTAssertEqual(current?.id, game.id)
     }
+
+    func testABoardOfHexes() async throws {
+        let hexes = EngineHexesService(engine: Engine(dataDir: dir))
+        let catalog = try await hexes.catalog()
+        XCTAssertEqual(catalog.levels.map(\.level.colours), [3, 4, 6, 8, 10])
+        XCTAssertFalse(catalog.inProgress)
+
+        let game = try await hexes.newGame(level: "novice")
+        XCTAssertEqual(game.cells.count, 19)
+        XCTAssertEqual(game.total, 30)
+        XCTAssertEqual(game.clearAt, 10)
+        XCTAssertEqual(game.neighbours(of: 9).count, 6, "the centre")
+        let current = try await hexes.current()
+        XCTAssertEqual(current?.id, game.id)
+
+        let from = try XCTUnwrap(game.stacks.indices.first { !game.stacks[$0].isEmpty })
+        let to = try XCTUnwrap(game.stacks.indices.first { game.stacks[$0].isEmpty })
+        let out = try await hexes.move(from: from, to: to)
+        let move = try XCTUnwrap(out.move)
+        XCTAssertEqual(move.moved, game.top(from)?.run)
+        XCTAssertEqual(out.game.moves, 1)
+        let undone = try await hexes.undo()
+        XCTAssertEqual(undone.stacks, game.stacks)
+        let refused = try await hexes.move(from: to, to: from)
+        XCTAssertNil(refused.move)
+
+        let over = try await hexes.finish()
+        XCTAssertTrue(over.over)
+        let after = try await hexes.catalog()
+        XCTAssertEqual(after.levels.first?.played, 1)
+        XCTAssertEqual(after.levels.first?.best, 0)
+        let none = try await hexes.current()
+        XCTAssertNil(none)
+    }
 }

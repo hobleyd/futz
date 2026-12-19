@@ -20,6 +20,8 @@ enum Route: Hashable {
     case labGame
     case blocks
     case blocksGame
+    case hexes
+    case hexesGame
 }
 
 /// A game on the home screen.
@@ -39,6 +41,7 @@ struct HomeView: View {
     let anagram: AnagramStore
     let lab: LabStore
     let blocks: BlocksStore
+    let hexes: HexesStore
 
     /// Alphabetical, so a new game can be added anywhere in the list.
     private let games = [
@@ -54,6 +57,9 @@ struct HomeView: View {
         GameEntry(id: .blocks, name: "Toy Blocks",
                   blurb: "Drag wooden pieces onto the tray. Fill a row or column to clear it; clear several at once to multiply.",
                   systemImage: "square.grid.3x3.middle.filled", tint: Color(red: 0.93, green: 0.30, blue: 0.27)),
+        GameEntry(id: .hexes, name: "Hexes",
+                  blurb: "Move stacks of jewel-bright tiles round a honeycomb. Ten of a colour and they fly off into the night.",
+                  systemImage: "hexagon.fill", tint: Color(red: 0.40, green: 0.22, blue: 0.68)),
     ].sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
     private func inProgress(_ route: Route) -> Bool {
@@ -62,6 +68,7 @@ struct HomeView: View {
         case .anagram: anagram.inProgress != nil
         case .lab: lab.inProgress != nil
         case .blocks: blocks.inProgress != nil
+        case .hexes: hexes.inProgress != nil
         default: false
         }
     }
@@ -114,6 +121,10 @@ struct HomeView: View {
                     BlocksHomeView(store: blocks, navigator: navigator)
                 case .blocksGame:
                     BlocksGameView(store: blocks)
+                case .hexes:
+                    HexesHomeView(store: hexes, navigator: navigator)
+                case .hexesGame:
+                    HexesGameView(store: hexes)
                 }
             }
             .task {
@@ -121,13 +132,14 @@ struct HomeView: View {
                 async let a: Void = anagram.load()
                 async let l: Void = lab.load()
                 async let b: Void = blocks.load()
-                _ = await (s, a, l, b)
+                async let h: Void = hexes.load()
+                _ = await (s, a, l, b, h)
                 #if DEBUG
                 await debugLaunch()
                 #endif
             }
         }
-        .alert("Something went wrong", isPresented: Binding(get: { error != nil }, set: { if !$0 { sudoku.error = nil; anagram.error = nil; lab.error = nil; blocks.error = nil } })) {
+        .alert("Something went wrong", isPresented: Binding(get: { error != nil }, set: { if !$0 { sudoku.error = nil; anagram.error = nil; lab.error = nil; blocks.error = nil; hexes.error = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(error ?? "")
@@ -135,7 +147,7 @@ struct HomeView: View {
     }
 
     private var error: String? {
-        sudoku.error ?? anagram.error ?? lab.error ?? blocks.error
+        sudoku.error ?? anagram.error ?? lab.error ?? blocks.error ?? hexes.error
     }
 }
 
@@ -153,9 +165,41 @@ extension HomeView {
     /// FUTZ_DEBUG_BLOCKS=new starts a game of Toy Blocks (=list opens its
     /// front page), and FUTZ_DEBUG_BLOCKS_MOVES=<n> then plays that many
     /// pieces, each where it clears the most (FUTZ_DEBUG_BLOCKS_UNTIL_CLEAR=1
-    /// stops after the first that clears a line).
+    /// stops after the first that clears a line). FUTZ_DEBUG_HEXES=<level id>
+    /// starts a board of Hexes (=list opens its front page), and
+    /// FUTZ_DEBUG_HEXES_MOVES=<n> then makes that many moves, each where the
+    /// most piles on; FUTZ_DEBUG_HEXES_PICK=1 then picks up a stack.
     func debugLaunch() async {
         let env = ProcessInfo.processInfo.environment
+        if let level = env["FUTZ_DEBUG_HEXES"] {
+            let started = level != "list" ? await hexes.start(level: level) : false
+            navigator.path = started ? [.hexes, .hexesGame] : [.hexes]
+            for _ in 0..<(Int(env["FUTZ_DEBUG_HEXES_MOVES"] ?? "") ?? 0) {
+                // Detached: this task is cancelled once the game's on screen.
+                await Task.detached { try? await Task.sleep(for: .milliseconds(1800)) }.value
+                guard let game = hexes.game, !game.over else { break }
+                let empty = game.stacks.indices.filter { game.stacks[$0].isEmpty }
+                // Clearing first, then whatever piles on most.
+                var moves: [(from: Int, to: Int, worth: Int)] = []
+                for from in game.stacks.indices {
+                    guard let top = game.top(from) else { continue }
+                    for to in empty {
+                        let gathered = game.neighbours(of: to).filter { $0 != from && game.top($0)?.colour == top.colour }
+                            .reduce(0) { $0 + (game.top($1)?.run ?? 0) }
+                        moves.append((from, to, gathered + (top.run + gathered >= game.clearAt ? 100 : 0)))
+                    }
+                }
+                guard let (from, to, _) = moves.max(by: { $0.worth < $1.worth }) else { break }
+                await hexes.tap(from)
+                await hexes.tap(to)
+            }
+            if env["FUTZ_DEBUG_HEXES_PICK"] == "1", let game = hexes.game,
+               let cell = game.stacks.indices.first(where: { !game.stacks[$0].isEmpty }) {
+                await Task.detached { try? await Task.sleep(for: .milliseconds(1800)) }.value
+                await hexes.tap(cell)
+            }
+            return
+        }
         if let arg = env["FUTZ_DEBUG_BLOCKS"] {
             let started = arg == "new" ? await blocks.start() : false
             navigator.path = started ? [.blocks, .blocksGame] : [.blocks]
