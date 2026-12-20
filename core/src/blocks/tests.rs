@@ -1,4 +1,4 @@
-use super::game::Game;
+use super::game::{can_place_all, Game};
 use super::shapes::{all, of_kind, KINDS};
 use super::{HAND, SIZE};
 use crate::rng::Rng;
@@ -191,7 +191,7 @@ fn random_play_never_breaks_the_rules() {
             }
         }
         assert!(g.over, "a game ends");
-        assert!(g.score >= g.pieces * 4);
+        assert!(g.score >= g.pieces * 2, "a point a block, and every piece is two blocks or more");
     }
 }
 
@@ -224,3 +224,65 @@ fn emptying_the_board_scores_100_more_each_time() {
     assert_eq!(p.bonus, 0);
     assert_eq!(g.board_clears, 3);
 }
+
+#[test]
+fn small_pieces_are_dealt_more_often_than_big_ones() {
+    let mut rng = Rng::seeded(13);
+    let mut per_kind = [0usize; KINDS.len()];
+    for n in 0..2000 {
+        let g = Game::new(format!("g{n}"), &mut rng);
+        for &i in g.hand.iter().flatten() {
+            per_kind[all()[i].kind] += 1;
+        }
+    }
+    let count = |code: &str| per_kind[KINDS.iter().position(|k| k.code == code).unwrap()];
+    // 6000 pieces, a weight of 32 in all: a weight of 3 is about 560, of 1 about 190.
+    for easy in ["I2", "I3", "V", "O", "T"] {
+        for hard in ["O3", "V5", "I5", "X"] {
+            assert!(count(easy) > 2 * count(hard), "{easy} {} against {hard} {}", count(easy), count(hard));
+        }
+    }
+    assert!(per_kind.iter().all(|&n| n > 0), "every kind still comes up");
+}
+
+/// Row 0 empty, the rest a checkerboard: room only for flat pieces along
+/// the top, and short upright ones dropping into the holes below.
+fn tight_board() -> Vec<Option<u8>> {
+    let mut board = vec![None; SIZE * SIZE];
+    for r in 1..SIZE {
+        for c in 0..SIZE {
+            if (r + c) % 2 == 0 {
+                board[r * SIZE + c] = Some(1);
+            }
+        }
+    }
+    board
+}
+
+#[test]
+fn a_hand_can_be_played_only_if_some_order_gets_it_all_down() {
+    let board = tight_board();
+    let (five, three, big) = (shape("I5", 1, 5), shape("I3", 1, 3), shape("O3", 3, 3));
+    assert!(can_place_all(&board, &[five]));
+    assert!(!can_place_all(&board, &[big]));
+    assert!(!can_place_all(&board, &[five, five]), "ten blocks won't go along a row of eight");
+    assert!(can_place_all(&board, &[five, three]), "eight will, and clear it");
+    // Clearing row 0 makes no room, but a line of five then a line of three
+    // fill it, and the cleared row takes the next one.
+    assert!(can_place_all(&board, &[five, three, five]));
+    assert!(can_place_all(&board, &[three, five, five]), "whatever order they're in hand");
+}
+
+#[test]
+fn every_hand_dealt_can_be_played() {
+    let mut rng = Rng::seeded(14);
+    for n in 0..200 {
+        let mut g = game_with(&[]);
+        g.board = tight_board();
+        g.deal(&mut rng);
+        let hand: Vec<usize> = g.hand.iter().flatten().copied().collect();
+        assert_eq!(hand.len(), HAND);
+        assert!(can_place_all(&g.board, &hand), "hand {n}: {:?}", hand.iter().map(|&i| KINDS[all()[i].kind].code).collect::<Vec<_>>());
+    }
+}
+

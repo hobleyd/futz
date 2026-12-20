@@ -79,6 +79,87 @@ fn view_shape(s: &Shape) -> ShapeView {
     ShapeView { kind: s.kind, code: KINDS[s.kind].code, name: KINDS[s.kind].name, cells: s.cells.clone(), rows: s.rows, cols: s.cols }
 }
 
+/// Draws for each piece in a hand, looking for one that leaves the hand
+/// playable.
+const DRAWS: usize = 30;
+/// Hands started, looking for one that can all be played.
+const HANDS: usize = 5;
+
+/// A piece at random: a kind by `Kind::weight`, turned a random way.
+fn random_shape(rng: &mut Rng) -> usize {
+    let mut pick = rng.below(KINDS.iter().map(|k| k.weight).sum());
+    let kind = KINDS
+        .iter()
+        .position(|k| {
+            if pick < k.weight {
+                return true;
+            }
+            pick -= k.weight;
+            false
+        })
+        .unwrap_or(0);
+    let shapes: Vec<usize> = of_kind(kind).collect();
+    shapes[rng.below(shapes.len())]
+}
+
+/// Whether `shape` fits on `board` with its top-left at `(row, col)`.
+fn fits_on(board: &[Option<u8>], shape: &Shape, row: usize, col: usize) -> bool {
+    shape.cells.iter().all(|&(r, c)| {
+        let (r, c) = (row + r, col + c);
+        r < SIZE && c < SIZE && board[r * SIZE + c].is_none()
+    })
+}
+
+/// Clears every full row and column on `board`, and says which they were.
+/// Rows and columns clear together, so a block in both counts once.
+fn settle(board: &mut [Option<u8>]) -> (Vec<usize>, Vec<usize>) {
+    let rows: Vec<usize> = (0..SIZE).filter(|&r| (0..SIZE).all(|c| board[r * SIZE + c].is_some())).collect();
+    let cols: Vec<usize> = (0..SIZE).filter(|&c| (0..SIZE).all(|r| board[r * SIZE + c].is_some())).collect();
+    for &r in &rows {
+        for c in 0..SIZE {
+            board[r * SIZE + c] = None;
+        }
+    }
+    for &c in &cols {
+        for r in 0..SIZE {
+            board[r * SIZE + c] = None;
+        }
+    }
+    (rows, cols)
+}
+
+/// Whether every piece in `pieces` (indexes into `shapes::all()`) can go
+/// onto `board` in some order, counting the lines each one clears.
+pub(crate) fn can_place_all(board: &[Option<u8>], pieces: &[usize]) -> bool {
+    if pieces.is_empty() {
+        return true;
+    }
+    for (i, &piece) in pieces.iter().enumerate() {
+        // Two of the same piece: trying the second first is no different.
+        if pieces[..i].contains(&piece) {
+            continue;
+        }
+        let shape = &all()[piece];
+        let rest: Vec<usize> = pieces.iter().enumerate().filter(|&(j, _)| j != i).map(|(_, &p)| p).collect();
+        for row in 0..=SIZE.saturating_sub(shape.rows) {
+            for col in 0..=SIZE.saturating_sub(shape.cols) {
+                if !fits_on(board, shape, row, col) {
+                    continue;
+                }
+                let mut next = board.to_vec();
+                for &(r, c) in &shape.cells {
+                    next[(row + r) * SIZE + col + c] = Some(0);
+                }
+                settle(&mut next);
+                if can_place_all(&next, &rest) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 impl Game {
     pub fn new(id: String, rng: &mut Rng) -> Game {
         let mut game = Game {
@@ -96,23 +177,39 @@ impl Game {
         game
     }
 
-    /// A fresh hand: each piece a random kind (every kind as likely), turned
-    /// a random way.
-    fn deal(&mut self, rng: &mut Rng) {
-        self.hand = (0..HAND)
-            .map(|_| {
-                let shapes: Vec<usize> = of_kind(rng.below(KINDS.len())).collect();
-                Some(shapes[rng.below(shapes.len())])
-            })
-            .collect();
+    /// A fresh hand that can all be played: each piece a random kind
+    /// (weighted by `Kind::weight`), turned a random way. Piece by piece, a
+    /// draw is kept only if there's still some order that gets the hand so
+    /// far onto the board as it stands; a piece that can't be found in
+    /// `DRAWS` draws starts the hand again, `HANDS` times at most. After
+    /// that the last hand stands, and the game may end.
+    pub(crate) fn deal(&mut self, rng: &mut Rng) {
+        let mut hand: Vec<usize> = Vec::new();
+        'hands: for _ in 0..HANDS {
+            hand.clear();
+            while hand.len() < HAND {
+                let found = (0..DRAWS).any(|_| {
+                    hand.push(random_shape(rng));
+                    can_place_all(&self.board, &hand) || {
+                        hand.pop();
+                        false
+                    }
+                });
+                if !found {
+                    continue 'hands;
+                }
+            }
+            break;
+        }
+        while hand.len() < HAND {
+            hand.push(random_shape(rng));
+        }
+        self.hand = hand.into_iter().map(Some).collect();
     }
 
     /// Whether `shape` fits with its top-left at `(row, col)`.
     pub fn fits_at(&self, shape: &Shape, row: usize, col: usize) -> bool {
-        shape.cells.iter().all(|&(r, c)| {
-            let (r, c) = (row + r, col + c);
-            r < SIZE && c < SIZE && self.board[r * SIZE + c].is_none()
-        })
+        fits_on(&self.board, shape, row, col)
     }
 
     /// Whether `shape` fits anywhere.
@@ -139,19 +236,7 @@ impl Game {
         self.hand[slot] = None;
         self.pieces += 1;
 
-        let rows: Vec<usize> = (0..SIZE).filter(|&r| (0..SIZE).all(|c| self.board[r * SIZE + c].is_some())).collect();
-        let cols: Vec<usize> = (0..SIZE).filter(|&c| (0..SIZE).all(|r| self.board[r * SIZE + c].is_some())).collect();
-        // Rows and columns clear together, so a block in both counts once.
-        for &r in &rows {
-            for c in 0..SIZE {
-                self.board[r * SIZE + c] = None;
-            }
-        }
-        for &c in &cols {
-            for r in 0..SIZE {
-                self.board[r * SIZE + c] = None;
-            }
-        }
+        let (rows, cols) = settle(&mut self.board);
 
         let cleared = (rows.len() + cols.len()) as u32;
         let multiplier = cleared.max(1);

@@ -15,23 +15,26 @@ pub struct Kind {
     pub name: &'static str,
     /// Drawn one way round, `#` for a block.
     pub base: &'static [&'static str],
+    /// How often it's dealt, against the others' weights: the small, easy
+    /// pieces three times as often as the big, awkward ones.
+    pub weight: usize,
 }
 
 pub const KINDS: [Kind; 14] = [
-    Kind { code: "I", name: "I", base: &["####"] },
-    Kind { code: "O", name: "O", base: &["##", "##"] },
-    Kind { code: "T", name: "T", base: &["###", ".#."] },
-    Kind { code: "S", name: "S", base: &[".##", "##."] },
-    Kind { code: "Z", name: "Z", base: &["##.", ".##"] },
-    Kind { code: "J", name: "J", base: &["#..", "###"] },
-    Kind { code: "L", name: "L", base: &["..#", "###"] },
-    Kind { code: "V", name: "corner", base: &["#.", "##"] },
-    Kind { code: "I5", name: "line of five", base: &["#####"] },
-    Kind { code: "I3", name: "line of three", base: &["###"] },
-    Kind { code: "I2", name: "line of two", base: &["##"] },
-    Kind { code: "X", name: "diagonal pair", base: &["#.", ".#"] },
-    Kind { code: "O3", name: "big square", base: &["###", "###", "###"] },
-    Kind { code: "V5", name: "big corner", base: &["#..", "#..", "###"] },
+    Kind { code: "I", name: "I", base: &["####"], weight: 3 },
+    Kind { code: "O", name: "O", base: &["##", "##"], weight: 3 },
+    Kind { code: "T", name: "T", base: &["###", ".#."], weight: 3 },
+    Kind { code: "S", name: "S", base: &[".##", "##."], weight: 2 },
+    Kind { code: "Z", name: "Z", base: &["##.", ".##"], weight: 2 },
+    Kind { code: "J", name: "J", base: &["#..", "###"], weight: 3 },
+    Kind { code: "L", name: "L", base: &["..#", "###"], weight: 3 },
+    Kind { code: "V", name: "corner", base: &["#.", "##"], weight: 3 },
+    Kind { code: "I5", name: "line of five", base: &["#####"], weight: 1 },
+    Kind { code: "I3", name: "line of three", base: &["###"], weight: 3 },
+    Kind { code: "I2", name: "line of two", base: &["##"], weight: 3 },
+    Kind { code: "X", name: "diagonal pair", base: &["#.", ".#"], weight: 1 },
+    Kind { code: "O3", name: "big square", base: &["###", "###", "###"], weight: 1 },
+    Kind { code: "V5", name: "big corner", base: &["#..", "#..", "###"], weight: 1 },
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

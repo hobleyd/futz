@@ -87,16 +87,21 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
 - **Drag the pieces onto the tray.** Three pieces at a time go onto an 8 × 8 board. A piece is
   one of the seven Tetris shapes, a three-block corner, a line of five, three or two, two
   blocks touching at a corner, a 3 × 3 square, or a big corner of five (three blocks along each
-  side), turned any of its ways (36 shapes in all, every kind as likely). Three more come when
-  they're all down. A dragged piece rides above your finger, a ghost shows where it would land,
+  side), turned any of its ways (36 shapes in all). The small pieces come three times as often
+  as the big square, the big corner, the line of five and the diagonal pair, and the S and Z
+  twice as often. Three more come when they're all down.
+- **Every hand can be played.** Futz only deals three pieces that can all go onto the board as
+  it stands, in some order (counting the lines each one clears). It's up to you to find that
+  order. A dragged piece rides above your finger, a ghost shows where it would land,
   and the rows and columns it would fill light up.
 - **Fill a row or a column and it clears.** Rows and columns filled together clear together.
 - **Score:** a point for each block, and 10 for each line cleared, multiplied by the number
   cleared at once: one line scores 10, two ×2 (40), three ×3 (90), and so on.
 - **Empty the board** and score a bonus of 100, then 200 the next time in the same game, 300
   the time after, and so on.
-- **It's over when none of your pieces will fit.** Nothing marks a piece that has nowhere to
-  go: seeing it coming is up to you. Futz keeps your best score.
+- **It's over when none of your pieces will fit.** That happens when you've placed pieces so
+  that the rest of the hand no longer fits, or when the board is too broken up for any hand at
+  all. Nothing marks a piece that has nowhere to go: seeing it coming is up to you. Futz keeps your best score.
 
 ## Hexes
 
