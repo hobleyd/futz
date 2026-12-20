@@ -466,8 +466,8 @@ private struct ShelfBar: View {
     }
 }
 
-/// Every word in the crossword found: the score so far, while the next
-/// puzzle's dealt.
+/// Every word in the crossword found: the score so far, and the way on to
+/// the next puzzle once you've looked the words over.
 private struct CompletedCard: View {
     let game: AnagramGame
     let busy: Bool
@@ -484,6 +484,9 @@ private struct CompletedCard: View {
             if let word = game.sourceWord {
                 SourceWordLine(word: word)
             }
+            Text("Tap a word for its definition")
+                .font(Library.serif(14, italic: true))
+                .foregroundStyle(Library.faded)
             Button(action: onNext) {
                 HStack(spacing: 8) {
                     if busy { ProgressView().controlSize(.small) }

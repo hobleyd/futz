@@ -24,8 +24,6 @@ final class AnagramStore {
     private(set) var busy = false
     /// How big a new puzzle's crossword can be, from the size of the screen.
     var gridLimits = GridLimits.phone
-    /// How long a completed crossword shows before the next puzzle's dealt.
-    var nextPuzzleDelay: Duration = .seconds(2)
 
     struct Feedback: Equatable {
         let word: String
@@ -50,12 +48,11 @@ final class AnagramStore {
         } catch {
             self.error = error.localizedDescription
         }
-        // Left on a completed puzzle: deal the next.
-        if game?.completed == true { await nextPuzzle() }
     }
 
     /// The game in progress, if there's one that isn't over: a puzzle being
-    /// played, or one just completed with the next to come.
+    /// played, or one just completed, waiting to be looked over before the
+    /// next is dealt.
     var inProgress: AnagramGame? {
         guard let game, !game.revealed else { return nil }
         return game
@@ -135,17 +132,15 @@ final class AnagramStore {
                 lastFound = lower
                 if out.game.words.contains(where: { $0.word == lower && !$0.inGrid }) { lastExtra = lower }
             }
-            if out.game.completed {
-                catalog = try? await service.catalog()
-                try? await Task.sleep(for: nextPuzzleDelay)
-                await nextPuzzle()
-            }
+            // Completed: it stays to look over (and tap for definitions)
+            // till the player asks for the next.
+            if out.game.completed { catalog = try? await service.catalog() }
         } catch {
             self.error = error.localizedDescription
         }
     }
 
-    /// Once the crossword's complete, deals another puzzle of as many
+    /// Once the crossword's complete and the player's ready, deals another puzzle of as many
     /// letters, with the score carried over.
     func nextPuzzle() async {
         guard let done = game, done.completed, !busy else { return }
