@@ -1,4 +1,4 @@
-use super::board::{cells, decode, deal, encode, neighbours, play, top, Gather, Stack};
+use super::board::{best_merge, cells, decode, deal, encode, neighbours, play, top, Gather, Stack, Step};
 use super::game::Game;
 use super::{Level, CLEAR_AT};
 use crate::rng::Rng;
@@ -23,7 +23,7 @@ fn the_honeycomb() {
 fn a_deal_has_ten_of_each_colour() {
     for level in Level::ALL {
         for seed in 0..20 {
-            let board = deal(level.colours(), level.stacks(), cells(level.radius()).len(), &mut Rng::seeded(seed));
+            let board = deal(level.colours(), level.stacks(), cells(level.radius()).len(), level.longest_run(), &mut Rng::seeded(seed));
             assert_eq!(board.len(), cells(level.radius()).len());
             assert_eq!(board.iter().filter(|s| !s.is_empty()).count(), level.stacks());
             for colour in 0..level.colours() as u8 {
@@ -54,13 +54,61 @@ fn the_top_run_moves_and_its_colour_piles_on() {
     assert_eq!((m.colour, m.moved), (1, 2), "the two b's on top of cell 4");
     assert_eq!(m.gathered, vec![Gather { from: 10, count: 1 }, Gather { from: 5, count: 1 }, Gather { from: 8, count: 1 }]);
     assert_eq!(stacks[9], vec![1; 5]);
-    assert_eq!(stacks[4], vec![0]);
-    assert_eq!(stacks[5], vec![2, 0]);
+    // Moving the b's showed an a on 4, touching the a on top of 5: 5's goes
+    // onto 4, which is all a's. That shows 5's c, touching the c left on 10.
+    assert_eq!(m.chain, vec![
+        Step { from: 5, to: 4, colour: 0, count: 1, cleared: 0 },
+        Step { from: 10, to: 5, colour: 2, count: 1, cleared: 0 },
+    ]);
+    assert_eq!(stacks[4], vec![0, 0]);
+    assert_eq!(stacks[5], vec![2, 2]);
     assert!(stacks[8].is_empty());
-    assert_eq!(stacks[10], vec![2]);
+    assert!(stacks[10].is_empty());
     assert_eq!(stacks[13], vec![1, 0], "a on top");
     assert_eq!(stacks[0], vec![0, 0, 1], "not touching");
     assert_eq!(m.cleared, 0);
+}
+
+#[test]
+fn what_a_move_shows_merges_by_itself_and_can_fly() {
+    let near = neighbours(&cells(2));
+    // Moving 9's b off shows a's on 9; 10 has eight a's on top of a c.
+    // 9 (one a, pure) is the better place for them than 10 (on a c), and
+    // nine plus 10's eight is enough to fly.
+    let mut stacks = board(&[(9, "aaaaaaaaab"), (10, "caaaaaaaa")]);
+    let m = play(&mut stacks, &near, 9, 0).unwrap();
+    assert_eq!(m.moved, 1);
+    assert_eq!(m.chain, vec![Step { from: 10, to: 9, colour: 0, count: 8, cleared: 17 }]);
+    assert!(stacks[9].is_empty());
+    assert_eq!(stacks[10], vec![2]);
+}
+
+#[test]
+fn merges_choose_the_pure_stack_then_follow_on() {
+    let near = neighbours(&cells(2));
+    // 9 shows an a once its b goes. 10 (a's on a c) and 4 (all a's) touch it.
+    let mut stacks = board(&[(9, "ab"), (10, "caa"), (4, "aaa"), (17, "b")]);
+    let m = play(&mut stacks, &near, 9, 18).unwrap();
+    // Both 9 and 4 are all a's, but 9 also touches 10's a's: 4's go to 9
+    // (emptying 4), then 10's follow (onto a pure stack, not 9's onto c).
+    assert_eq!(m.chain, vec![
+        Step { from: 4, to: 9, colour: 0, count: 3, cleared: 0 },
+        Step { from: 10, to: 9, colour: 0, count: 2, cleared: 0 },
+    ]);
+    assert_eq!(stacks[9], vec![0; 6]);
+    assert_eq!(stacks[10], vec![2]);
+    assert_eq!(stacks[18], vec![1, 1], "17's b piled onto the moved one");
+    assert!(best_merge(&stacks, &near).is_none(), "settled");
+}
+
+#[test]
+fn a_new_board_starts_settled() {
+    for level in Level::ALL {
+        for seed in 0..20 {
+            let g = Game::deal("t".into(), level, &mut Rng::seeded(seed));
+            assert!(best_merge(&g.stacks, &neighbours(&cells(level.radius()))).is_none());
+        }
+    }
 }
 
 #[test]
@@ -136,8 +184,12 @@ fn a_full_board_is_stuck_until_it_ends() {
 /// biggest pile, keeping as many cells free as they can. Returns the tiles
 /// left on the board when they stop.
 fn greedy(level: Level, seed: u64) -> usize {
-    let mut g = Game::deal("t".into(), level, &mut Rng::seeded(seed));
-    let near = neighbours(&cells(level.radius()));
+    let g = Game::deal("t".into(), level, &mut Rng::seeded(seed));
+    greedy_stacks(g.stacks, &neighbours(&cells(level.radius())))
+}
+
+fn greedy_stacks(stacks: Vec<Stack>, near: &[Vec<usize>]) -> usize {
+    let mut g = Game::from_board("t".into(), Level::Novice, stacks);
     for _ in 0..400 {
         if g.over() || g.stuck() {
             break;
@@ -146,7 +198,7 @@ fn greedy(level: Level, seed: u64) -> usize {
         for from in 0..g.stacks.len() {
             for to in 0..g.stacks.len() {
                 let mut trial = g.stacks.clone();
-                let Some(m) = play(&mut trial, &near, from, to) else { continue };
+                let Some(m) = play(&mut trial, near, from, to) else { continue };
                 let pile = trial[to].len() as i64;
                 let free = trial.iter().filter(|s| s.is_empty()).count() as i64;
                 let worth = m.cleared as i64 * 100 + pile * 4 + free * 6 + m.gathered.len() as i64 * 3;
@@ -156,7 +208,8 @@ fn greedy(level: Level, seed: u64) -> usize {
             }
         }
         let Some((_, from, to)) = best else { break };
-        g.play(from, to).unwrap();
+        g.history.push(g.stacks.clone());
+        play(&mut g.stacks, near, from, to);
     }
     g.stacks.iter().map(Vec::len).sum()
 }
@@ -184,9 +237,12 @@ fn greedy_rates() {
 /// every move, keeping the `width` best boards (fewest tiles left, then most
 /// free cells and longest runs on top). Returns the fewest tiles it left.
 fn beam(level: Level, seed: u64, width: usize) -> usize {
-    use std::collections::HashSet;
     let g = Game::deal("t".into(), level, &mut Rng::seeded(seed));
-    let near = neighbours(&cells(level.radius()));
+    beam_stacks(g.stacks, &neighbours(&cells(level.radius())), width)
+}
+
+fn beam_stacks(stacks: Vec<Stack>, near: &[Vec<usize>], width: usize) -> usize {
+    use std::collections::HashSet;
     let value = |s: &Vec<Stack>| -> i64 {
         let free = s.iter().filter(|x| x.is_empty()).count() as i64;
         let left = s.iter().map(Vec::len).sum::<usize>() as i64;
@@ -195,7 +251,7 @@ fn beam(level: Level, seed: u64, width: usize) -> usize {
         let pure = s.iter().filter(|x| !x.is_empty() && top(x).unwrap().1 == x.len()).count() as i64;
         -left * 20 + free * 8 + runs + pure * 2
     };
-    let mut layer = vec![g.stacks.clone()];
+    let mut layer = vec![stacks];
     let mut seen = HashSet::new();
     let mut best_left = usize::MAX;
     for _ in 0..300 {
@@ -204,7 +260,7 @@ fn beam(level: Level, seed: u64, width: usize) -> usize {
             for from in 0..s.len() {
                 for to in 0..s.len() {
                     let mut t = s.clone();
-                    if play(&mut t, &near, from, to).is_none() {
+                    if play(&mut t, near, from, to).is_none() {
                         continue;
                     }
                     let left = t.iter().map(Vec::len).sum::<usize>();
@@ -235,4 +291,28 @@ fn every_level_can_be_emptied() {
             assert_eq!(beam(level, seed, 20), 0, "{} board {seed}", level.name());
         }
     }
+}
+
+/// Greedy and beam clear rates for a made-up level (for tuning):
+/// `HEXES_TRY="radius colours stacks longest_run" cargo test --release try_level -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn try_level() {
+    let Ok(spec) = std::env::var("HEXES_TRY") else { return };
+    let v: Vec<usize> = spec.split_whitespace().map(|x| x.parse().unwrap()).collect();
+    let (radius, colours, count, longest) = (v[0], v[1], v[2], v[3]);
+    let near = neighbours(&cells(radius));
+    let mut greedy_cleared = 0;
+    let mut beam_cleared = 0;
+    for seed in 0..60 {
+        let mut stacks = super::board::deal(colours, count, cells(radius).len(), longest, &mut Rng::seeded(seed));
+        super::board::settle(&mut stacks, &near);
+        if greedy_stacks(stacks.clone(), &near) == 0 {
+            greedy_cleared += 1;
+        }
+        if seed < std::env::var("HEXES_BEAM").map_or(20, |v| v.parse().unwrap()) && beam_stacks(stacks, &near, 20) == 0 {
+            beam_cleared += 1;
+        }
+    }
+    println!("{spec}: greedy {greedy_cleared}/60, beam cleared {beam_cleared}");
 }

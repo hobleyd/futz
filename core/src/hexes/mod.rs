@@ -38,6 +38,8 @@ pub struct LevelInfo {
     pub radius: usize,
     /// Stacks dealt.
     pub stacks: usize,
+    /// The longest run of one colour dealt.
+    pub longest_run: usize,
 }
 
 impl Level {
@@ -69,21 +71,20 @@ impl Level {
 
     pub fn blurb(self) -> &'static str {
         match self {
-            Level::Novice => "Three colours and room to spare. A gentle charm.",
-            Level::HedgeWitch => "Four colours on a small board. Mind the corners.",
-            Level::Enchanter => "Six colours on the big board.",
-            Level::Sorcerer => "Eight colours, and the board fills fast.",
-            Level::Archmage => "Ten colours, barely room to cast.",
+            Level::Novice => "Four colours and room to spare. A gentle charm.",
+            Level::HedgeWitch => "Six colours on a crowded little board.",
+            Level::Enchanter => "Eight colours, scattered across the big board.",
+            Level::Sorcerer => "Ten colours, and barely room to cast.",
+            Level::Archmage => "Ten colours, every tile on its own.",
         }
     }
 
     pub fn colours(self) -> usize {
         match self {
-            Level::Novice => 3,
-            Level::HedgeWitch => 4,
-            Level::Enchanter => 6,
-            Level::Sorcerer => 8,
-            Level::Archmage => 10,
+            Level::Novice => 4,
+            Level::HedgeWitch => 6,
+            Level::Enchanter => 8,
+            Level::Sorcerer | Level::Archmage => 10,
         }
     }
 
@@ -96,11 +97,21 @@ impl Level {
 
     pub fn stacks(self) -> usize {
         match self {
-            Level::Novice => 9,
-            Level::HedgeWitch => 11,
-            Level::Enchanter => 18,
-            Level::Sorcerer => 22,
-            Level::Archmage => 26,
+            Level::Novice => 13,
+            Level::HedgeWitch => 16,
+            Level::Enchanter => 28,
+            Level::Sorcerer => 32,
+            Level::Archmage => 33,
+        }
+    }
+
+    /// The longest run of one colour dealt: shorter runs scatter each
+    /// colour across more stacks.
+    pub fn longest_run(self) -> usize {
+        match self {
+            Level::Novice => 3,
+            Level::HedgeWitch | Level::Enchanter | Level::Sorcerer => 2,
+            Level::Archmage => 1,
         }
     }
 
@@ -112,6 +123,7 @@ impl Level {
             colours: self.colours(),
             radius: self.radius(),
             stacks: self.stacks(),
+            longest_run: self.longest_run(),
         }
     }
 }

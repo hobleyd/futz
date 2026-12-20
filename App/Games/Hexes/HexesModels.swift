@@ -85,7 +85,25 @@ struct HexesMove: Codable, Hashable, Sendable {
     let moved: Int
     /// The stacks touching `to` that piled on, in order.
     let gathered: [HexesGather]
-    /// Tiles that flew away (0 if none did).
+    /// Tiles that flew away from `to` (0 if none did).
+    let cleared: Int
+    /// The merges the board made by itself afterwards, in order.
+    let chain: [HexesStep]
+
+    /// Every tile that flew away, from the move and its chain.
+    var points: Int { cleared + chain.map(\.cleared).reduce(0, +) }
+}
+
+/// A merge the board made by itself as it settled: wherever two touching
+/// stacks show the same colour on top, the engine moves one's top run onto
+/// the other (the better place for it).
+struct HexesStep: Codable, Hashable, Sendable {
+    let from: Int
+    let to: Int
+    let colour: Int
+    /// Tiles taken off `from`.
+    let count: Int
+    /// Tiles that then flew away from `to` (0 if none did).
     let cleared: Int
 }
 

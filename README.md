@@ -106,11 +106,19 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
 - **Ten of a colour, and nothing else, fly away** into the night sky, and score a point a tile.
   The new pile is always one colour (it started on an empty cell), so it flies as soon as it
   reaches ten. A run of ten or more sitting on other colours has to be moved first.
-- **Empty the board** to win. Every board deals ten tiles of each colour, in runs of one to
-  three. If every cell fills up, nothing can move: undo, or end the game for the points so far.
-- **Five levels**, from Novice (3 colours, 9 stacks on 19 cells) to Archmage (10 colours, 26
-  stacks on 37 cells). A search clears every level's boards in testing; a greedy player clears
-  88% of Novice boards and none of Archmage's.
+- **The board settles by itself.** Whenever two touching stacks show the same colour on top
+  (say a move uncovered one), one's top run moves onto the other, without a tap, and each
+  merge plays out in turn. The engine picks the better place: first a merge that makes a
+  stack fly away, then onto a stack of only that colour, then one that empties a cell, then
+  onto the stack the most other matches touch, so they can follow. A board is dealt settled.
+- **Empty the board** to win. Every board deals ten tiles of each colour, in short runs
+  (how short depends on the level). If every cell fills up, nothing can move: undo, or end
+  the game for the points so far.
+- **Five levels**, from Novice (4 colours, 13 stacks on 19 cells, runs of up to three) to
+  Archmage (10 colours, 33 stacks on 37 cells, every tile dealt on its own, with no two of a
+  colour together). Shorter runs scatter each colour across more stacks. A search clears every
+  level's boards in testing (all 60 Archmage boards tried); a greedy player clears 99% of Novice
+  boards, 77% of Hedge Witch, 37% of Enchanter, 8% of Sorcerer and none of Archmage.
 - **Each colour is a gem with a symbol** on the top tile, so they can be told apart without
   telling colours apart. Undo as often as you like, or restart.
 - Each level counts the games played and the boards cleared, with your best score and the fewest
@@ -139,7 +147,7 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
         shapes.rs       the pieces (tetrominoes and the rest) in every orientation
         game.rs         the board, the hand, placing a piece, clearing lines, scoring
       hexes/
-        board.rs        the honeycomb, the rule of a move, dealing a board
+        board.rs        the honeycomb, the rule of a move, the board settling, dealing a board
         game.rs         a board in play: moves, undo, restart, the score
       db.rs             SQLite: game in progress, results, puzzles dealt
       api/              what the app can call, one module per game

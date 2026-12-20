@@ -80,6 +80,7 @@ struct HexesHomeView: View {
             rule("hand.tap", "Tap a stack to pick it up, then tap an empty cell. The tiles of one colour on top move there.")
             rule("arrow.down.right.and.arrow.up.left", "Every stack touching that cell with the same colour on top adds its top tiles to the pile.")
             rule("sparkles", "Ten or more of one colour, and nothing else, fly off into the sky: a point each.")
+            rule("wand.and.stars", "Whenever touching stacks show the same colour on top, they merge by themselves, onto whichever stack is the better place for them.")
             rule("hexagon", "Empty the board to win. If every cell fills up, undo, or end the game for the points you have.")
         }
         .frame(maxWidth: .infinity, alignment: .leading)

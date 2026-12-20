@@ -2,7 +2,8 @@ import Foundation
 @testable import Futz
 
 /// A `HexesService` over a tiny board (a centre and its six neighbours)
-/// that moves by the real rule, so the store can be driven through a game.
+/// that moves by the real rule (but makes no chain of merges afterwards),
+/// so the store can be driven through a game.
 final class FakeHexesService: HexesService, @unchecked Sendable {
     private let lock = NSLock()
     private var stacks: [[Int]]
@@ -74,7 +75,7 @@ final class FakeHexesService: HexesService, @unchecked Sendable {
                 cleared = stacks[to].count
                 stacks[to] = []
             }
-            return HexesMoveResult(move: HexesMove(from: from, to: to, colour: colour, moved: run, gathered: gathered, cleared: cleared),
+            return HexesMoveResult(move: HexesMove(from: from, to: to, colour: colour, moved: run, gathered: gathered, cleared: cleared, chain: []),
                                    game: view())
         }
     }

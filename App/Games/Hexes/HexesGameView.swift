@@ -3,7 +3,7 @@ import SwiftUI
 /// Playing a board: tap a stack to pick it up (its top run lifts), then an
 /// empty cell. The run hops over tile by tile, flipping as it goes; then the
 /// matching runs around it hop on; ten or more and the pile flies off into
-/// the sky.
+/// the sky. Then the merges the board makes by itself play out, one by one.
 struct HexesGameView: View {
     @Bindable var store: HexesStore
     @Environment(\.dismiss) private var dismiss
@@ -244,13 +244,14 @@ struct HexesGameView: View {
     // MARK: The move
 
     /// Plays out `store.lastMove`: the run hops over, the matching runs
-    /// around hop on, and a big enough pile flies away. Until it's done, the
-    /// board shows the stacks as they were along the way.
+    /// around hop on, a big enough pile flies away, then each merge of the
+    /// chain hops (and flies) in turn. Until it's done, the board shows the
+    /// stacks as they were along the way.
     private func animate() async {
         guard let played = pending else { return }
         let move = played.move
         guard let game = store.game, boardFrame.width > 0, !reduceMotion else {
-            if move.cleared > 0 { pop = Pop(cell: move.to, points: move.cleared, colour: move.colour) }
+            if move.points > 0 { pop = Pop(cell: move.to, points: move.points, colour: move.colour) }
             done = played.id
             return
         }
@@ -267,23 +268,39 @@ struct HexesGameView: View {
         for gather in move.gathered {
             guard await hop(&stacks, from: gather.from, to: move.to, count: gather.count, layout: layout, duration: 0.28, stagger: 0.045) else { return }
         }
-        guard move.cleared > 0 else { return }
+        if move.cleared > 0 {
+            guard await flyAway(&stacks, cell: move.to, colour: move.colour, layout: layout) else { return }
+        }
+        for step in move.chain {
+            // A beat between merges, so each one reads as its own.
+            try? await Task.sleep(for: .milliseconds(120))
+            guard await hop(&stacks, from: step.from, to: step.to, count: step.count, layout: layout, duration: 0.3, stagger: 0.05)
+            else { return }
+            if step.cleared > 0 {
+                guard await flyAway(&stacks, cell: step.to, colour: step.colour, layout: layout) else { return }
+            }
+        }
+    }
 
-        // Up, up and away: top tile first.
-        let pile = stacks[move.to]
-        stacks[move.to] = []
+    /// The pile on `cell` flies up, up and away, top tile first. False if
+    /// the animation was cancelled.
+    private func flyAway(_ stacks: inout [[Int]], cell: Int, colour: Int, layout: HexLayout) async -> Bool {
+        let pile = stacks[cell]
+        stacks[cell] = []
         shown = stacks
         let sky = -(boardFrame.minY + layout.hex * 3)
-        var seed = UInt64(truncatingIfNeeded: played.id.hashValue)
+        var seed = UInt64(truncatingIfNeeded: cell &* 7919 &+ pile.count)
         flyers = pile.indices.reversed().enumerated().map { order, k in
             seed = seed &* 6364136223846793005 &+ 1442695040888963407
             let sway = (Double(seed >> 33) / Double(1 << 31) - 0.5) * layout.hex * 4
-            let start = layout.spot(move.to, k)
+            let start = layout.spot(cell, k)
             return Flyer(colour: pile[k], from: start, to: CGPoint(x: start.x + sway, y: sky),
                          delay: Double(order) * 0.04, duration: 0.75, kind: .sky)
         }
-        pop = Pop(cell: move.to, points: move.cleared, colour: move.colour)
+        pop = Pop(cell: cell, points: pile.count, colour: colour)
         try? await Task.sleep(for: .seconds(0.75 + 0.04 * Double(pile.count)))
+        flyers = []
+        return !Task.isCancelled
     }
 
     /// The top `count` tiles of `from` hop onto `to`, top tile first.

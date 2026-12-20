@@ -322,7 +322,7 @@ fn a_board_of_hexes_through_the_api() {
     let game = call(&core, "hexes.new", json!({ "level": "novice" }));
     assert_eq!(game["cells"].as_array().unwrap().len(), 19);
     assert_eq!(game["cells"][9], json!([0, 0]));
-    assert_eq!(game["total"], 30);
+    assert_eq!(game["total"], 40);
     assert_eq!(game["clear_at"], 10);
     assert_eq!(call(&core, "hexes.current", json!({}))["id"], game["id"]);
 

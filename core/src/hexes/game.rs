@@ -49,7 +49,9 @@ fn tiles(stacks: &[Stack]) -> usize {
 
 impl Game {
     pub fn deal(id: String, level: Level, rng: &mut Rng) -> Game {
-        let stacks = board::deal(level.colours(), level.stacks(), cells(level.radius()).len(), rng);
+        let mut stacks = board::deal(level.colours(), level.stacks(), cells(level.radius()).len(), level.longest_run(), rng);
+        // Start settled: no two touching stacks with the same colour on top.
+        board::settle(&mut stacks, &neighbours(&cells(level.radius())));
         Game::from_board(id, level, stacks)
     }
 

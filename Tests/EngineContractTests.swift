@@ -188,12 +188,12 @@ final class EngineContractTests: XCTestCase {
     func testABoardOfHexes() async throws {
         let hexes = EngineHexesService(engine: Engine(dataDir: dir))
         let catalog = try await hexes.catalog()
-        XCTAssertEqual(catalog.levels.map(\.level.colours), [3, 4, 6, 8, 10])
+        XCTAssertEqual(catalog.levels.map(\.level.colours), [4, 6, 8, 10, 10])
         XCTAssertFalse(catalog.inProgress)
 
         let game = try await hexes.newGame(level: "novice")
         XCTAssertEqual(game.cells.count, 19)
-        XCTAssertEqual(game.total, 30)
+        XCTAssertEqual(game.total, 40)
         XCTAssertEqual(game.clearAt, 10)
         XCTAssertEqual(game.neighbours(of: 9).count, 6, "the centre")
         let current = try await hexes.current()
@@ -204,6 +204,7 @@ final class EngineContractTests: XCTestCase {
         let out = try await hexes.move(from: from, to: to)
         let move = try XCTUnwrap(out.move)
         XCTAssertEqual(move.moved, game.top(from)?.run)
+        XCTAssertEqual(move.points, out.game.score)
         XCTAssertEqual(out.game.moves, 1)
         let undone = try await hexes.undo()
         XCTAssertEqual(undone.stacks, game.stacks)
