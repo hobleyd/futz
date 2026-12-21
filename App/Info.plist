@@ -24,8 +24,15 @@
 	<false/>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.puzzle-games</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_futz-match._tcp</string>
+		<string>_futz-match._udp</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Futz reads a Sudoku from a photo of a newspaper or book, so you don't have to type it in.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Futz looks for phones nearby so you can play a friend head to head.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

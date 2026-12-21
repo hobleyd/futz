@@ -25,6 +25,10 @@ pub struct Game {
     /// Times the board's been emptied.
     #[serde(default)]
     pub board_clears: u32,
+    /// In a match, what every hand is drawn from (with the number of pieces
+    /// placed so far), so both phones draw the same hands while they can.
+    #[serde(default)]
+    pub seed: Option<u64>,
 }
 
 /// What placing a piece did.
@@ -172,9 +176,24 @@ impl Game {
             pieces: 0,
             over: false,
             board_clears: 0,
+            seed: None,
         };
         game.deal(rng);
         game
+    }
+
+    /// A game for a match: the first hand, and each after it, drawn from
+    /// `seed`.
+    pub fn seeded(id: String, seed: u64) -> Game {
+        let mut game = Game::new(id, &mut Rng::seeded(seed));
+        game.seed = Some(seed);
+        game
+    }
+
+    /// In a match, what the next piece placed draws a new hand from, if it
+    /// empties the hand: the seed and how many pieces have been placed.
+    pub fn hand_rng(&self) -> Option<Rng> {
+        self.seed.map(|seed| Rng::seeded(seed ^ u64::from(self.pieces + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15)))
     }
 
     /// A fresh hand that can all be played: each piece a random kind

@@ -7,6 +7,7 @@ import SwiftUI
 struct BlocksGameView: View {
     @Bindable var store: BlocksStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.inMatch) private var inMatch
     @State private var drag: Drag?
     /// The board's cells, in the "blocks" coordinate space.
     @State private var boardFrame: CGRect = .zero
@@ -33,7 +34,7 @@ struct BlocksGameView: View {
         }
         .toyScreen(title: "Toy Blocks")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            if !inMatch { ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("New Game", systemImage: "arrow.counterclockwise") {
                         if store.game?.over == false { confirmNew = true } else { Task { await store.start() } }
@@ -41,7 +42,7 @@ struct BlocksGameView: View {
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
-            }
+            } }
         }
         .confirmationDialog("Start a new game?", isPresented: $confirmNew, titleVisibility: .visible) {
             Button("Start", role: .destructive) { Task { await store.start() } }
@@ -67,7 +68,8 @@ struct BlocksGameView: View {
             }
             floatingPiece(game)
             if game.over {
-                GameOverCard(score: game.score, best: store.best, newBest: store.newBest, lines: game.lines,
+                GameOverCard(score: game.score, best: inMatch ? nil : store.best, newBest: store.newBest && !inMatch, lines: game.lines,
+                             actions: !inMatch,
                              onAgain: { Task { await store.start() } }, onDone: { dismiss() })
                     .padding(28)
                     .transition(.scale(scale: 0.9).combined(with: .opacity))
@@ -290,6 +292,8 @@ private struct GameOverCard: View {
     let best: Int?
     let newBest: Bool
     let lines: Int
+    /// Play again, or done (not in a match).
+    var actions = true
     var onAgain: () -> Void
     var onDone: () -> Void
 
@@ -305,7 +309,7 @@ private struct GameOverCard: View {
             Text("\(lines) line\(lines == 1 ? "" : "s") cleared" + (best.map { newBest ? "" : " · best \($0)" } ?? ""))
                 .font(.subheadline)
                 .foregroundStyle(ToyBox.ink.opacity(0.7))
-            HStack {
+            if actions { HStack {
                 Button("Play Again", action: onAgain)
                     .font(ToyBox.font(18))
                     .padding(.horizontal, 18)
@@ -320,7 +324,7 @@ private struct GameOverCard: View {
                     .overlay(Capsule().stroke(ToyBox.mapleDark, lineWidth: 1))
             }
             .buttonStyle(.plain)
-            .padding(.top, 4)
+            .padding(.top, 4) }
         }
         .foregroundStyle(ToyBox.ink)
         .padding(24)

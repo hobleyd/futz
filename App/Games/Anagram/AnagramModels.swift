@@ -34,6 +34,8 @@ struct AnagramGame: Codable, Equatable, Sendable {
         let inGrid: Bool
         /// A point a letter, two if it isn't in the crossword.
         let points: Int
+        /// In a match, found by the other player.
+        var taken = false
     }
     /// A word in the crossword.
     struct Entry: Codable, Hashable, Sendable {
@@ -44,6 +46,8 @@ struct AnagramGame: Codable, Equatable, Sendable {
         /// Once found, or once the puzzle's over.
         let word: String?
         let found: Bool
+        /// In a match, found by the other player.
+        var taken = false
 
         /// Each letter's (row, col).
         var cells: [(row: Int, col: Int)] {
@@ -97,12 +101,19 @@ struct AnagramGame: Codable, Equatable, Sendable {
     let completed: Bool
     /// Given up: the game's over.
     let revealed: Bool
+    /// A match against another phone: the other player's words are `taken`,
+    /// and letters can't be shown.
+    var versus = false
+    /// In a match, what the other player's words score.
+    var opponentScore = 0
 }
 
 /// What the engine made of a guess.
 enum AnagramGuess: String, Codable, Sendable {
     case found
     case alreadyFound = "already_found"
+    /// In a match, the other player found it first.
+    case taken
     case tooShort = "too_short"
     case notTheLetters = "not_the_letters"
     case notAWord = "not_a_word"

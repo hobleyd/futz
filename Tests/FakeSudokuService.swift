@@ -37,7 +37,7 @@ final class FakeSudokuService: SudokuService, @unchecked Sendable {
         throw EngineError(code: nil, message: "no examples in the fake")
     }
 
-    func newGame(rule: String) async throws -> SudokuGame {
+    func newGame(rule: String, seed: UInt64?) async throws -> SudokuGame {
         try maybeFail()
         return game
     }

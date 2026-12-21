@@ -48,7 +48,7 @@ final class FakeHexesService: HexesService, @unchecked Sendable {
 
     func current() async throws -> HexesGame? { lock.withLock { view() } }
 
-    func newGame(level: String) async throws -> HexesGame {
+    func newGame(level: String, seed: UInt64?) async throws -> HexesGame {
         if level == "nope" { throw EngineError(code: nil, message: "no level called nope") }
         return lock.withLock { view() }
     }

@@ -2,8 +2,11 @@
 //!
 //! - `anagram.catalog`: the lengths you can pick, with stats
 //! - `anagram.current`: the puzzle in progress, or null
-//! - `anagram.new {length, cols?, rows?}`: deals the letters of a random word
-//!   that long
+//! - `anagram.new {length, cols?, rows?, seed?, versus?}`: deals the letters
+//!   of a random word that long. With a `seed`, the same seed (and limits)
+//!   deals the same puzzle on any phone, so two can play it at once.
+//!   `versus` makes it a match: no letters can be shown, and the words the
+//!   other player finds (`opponent_found`) are theirs, not yours
 //! - `anagram.enter {letters, cols?, rows?}`: a puzzle from your own letters
 //!
 //! `cols` and `rows` are the most cells the crossword can be across and down
@@ -15,6 +18,11 @@
 //!   found, deals another puzzle of as many letters, carrying the score over
 //! - `anagram.give_up`: shows every word and ends the game, for a point for
 //!   each square left blank in the crossword
+//! - `anagram.opponent_found {word, wins_ties}`: in a match, the other player
+//!   found `word`: it's shown, scores for them and can't be found here. If
+//!   it's already been found here, the phone that `wins_ties` (the host)
+//!   keeps it; the other gives it up. That way both phones agree, whichever
+//!   message arrives first.
 //! - `anagram.abandon`
 //! - `anagram.define {word}`: what a word means
 //!
@@ -50,6 +58,7 @@ pub fn handle(core: &Core, method: &str, args: &Value) -> Option<Result<Value>> 
         "enter" => enter(core, args),
         "guess" => guess(core, args),
         "show_letter" => show_letter(core, args),
+        "opponent_found" => opponent_found(core, args),
         "next" => next_puzzle(core, args),
         "give_up" => core.with_anagram(Game::give_up).map(|(_, g)| json!(g.view())),
         "abandon" => core.db().clear(GAME).map(|_| Value::Null),
@@ -115,7 +124,7 @@ impl Core {
     /// it's asked for.
     fn dictionary(&self, args: &Value) -> Result<Arc<Dictionary>> {
         let path = PathBuf::from(arg::<String>(args, "dictionary")?);
-        let mut open = self.dictionary.lock().unwrap_or_else(|e| e.into_inner());
+        let mut open = super::DICTIONARY.lock().unwrap_or_else(|e| e.into_inner());
         match open.as_ref() {
             Some((p, d)) if *p == path => Ok(d.clone()),
             _ => {
@@ -204,11 +213,15 @@ fn deal(core: &Core, args: &Value, length: usize) -> Result<Game> {
     if candidates.is_empty() {
         return Err(Error::new(format!("No {length}-letter words.")));
     }
-    let mut rng = core.rng().clone();
+    let seeded = super::seed(args);
+    let fresh_only = seeded.is_none();
+    let mut rng = seeded.clone().unwrap_or_else(|| core.rng().clone());
     let mut pick = None;
     for _ in 0..DEAL_TRIES {
         let word = candidates[rng.below(candidates.len())];
-        if core.db().was_dealt(GAME, word)? {
+        // A match's puzzle comes from its seed alone: what this phone has
+        // dealt before doesn't come into it.
+        if fresh_only && core.db().was_dealt(GAME, word)? {
             continue;
         }
         let game = Game::dealt(String::new(), word, &dictionary, &mut rng);
@@ -222,7 +235,10 @@ fn deal(core: &Core, args: &Value, length: usize) -> Result<Game> {
         pick.unwrap_or_else(|| Game::dealt(String::new(), candidates[rng.below(candidates.len())], &dictionary, &mut rng));
     game.id = rng.id();
     game.lay_out(limits(args), &mut rng);
-    *core.rng() = rng;
+    game.versus = opt::<bool>(args, "versus").unwrap_or(false);
+    if seeded.is_none() {
+        *core.rng() = rng;
+    }
     Ok(game)
 }
 
@@ -247,6 +263,13 @@ fn show_letter(core: &Core, args: &Value) -> Result<Value> {
     let col: usize = arg(args, "col")?;
     let (shown, game) = core.with_anagram(|g| g.show_letter(row, col))?;
     shown?;
+    Ok(json!(game.view()))
+}
+
+fn opponent_found(core: &Core, args: &Value) -> Result<Value> {
+    let word: String = arg(args, "word")?;
+    let wins_ties: bool = opt(args, "wins_ties").unwrap_or(false);
+    let (_, game) = core.with_anagram(|g| g.opponent_found(&word, wins_ties))?;
     Ok(json!(game.view()))
 }
 

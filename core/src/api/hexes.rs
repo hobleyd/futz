@@ -2,7 +2,8 @@
 //!
 //! - `hexes.catalog`: the levels, with stats
 //! - `hexes.current`: the board in progress, or null
-//! - `hexes.new {level}`: deals a board for that level
+//! - `hexes.new {level, seed?}`: deals a board for that level. With a
+//!   `seed`, the same seed deals the same board on any phone, for a match.
 //! - `hexes.move {from, to}`: `{move, game}` (`move` is null if it can't go there)
 //! - `hexes.undo`, `hexes.restart`: the game
 //! - `hexes.finish`: ends the game for the score so far
@@ -102,15 +103,18 @@ fn catalog(core: &Core) -> Result<Value> {
 fn new_game(core: &Core, args: &Value) -> Result<Value> {
     let id: String = arg(args, "level")?;
     let level = Level::from_id(&id).ok_or_else(|| Error::new(format!("no level called {id}")))?;
-    let mut rng = core.rng().clone();
+    let seeded = super::seed(args);
+    let mut rng = seeded.clone().unwrap_or_else(|| core.rng().clone());
     let mut game = Game::deal(rng.id(), level, &mut rng);
-    for _ in 0..DEAL_TRIES {
-        if !core.db().was_dealt(GAME, &game.puzzle())? {
-            break;
+    if seeded.is_none() {
+        for _ in 0..DEAL_TRIES {
+            if !core.db().was_dealt(GAME, &game.puzzle())? {
+                break;
+            }
+            game = Game::deal(rng.id(), level, &mut rng);
         }
-        game = Game::deal(rng.id(), level, &mut rng);
+        *core.rng() = rng;
     }
-    *core.rng() = rng;
     let _turn = core.play.lock().unwrap_or_else(|e| e.into_inner());
     core.db().mark_dealt(GAME, &game.puzzle())?;
     core.store_hexes(&game)?;

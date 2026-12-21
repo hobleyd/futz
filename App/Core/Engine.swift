@@ -110,3 +110,10 @@ final class Engine: EngineCalling, @unchecked Sendable {
         }
     }
 }
+
+/// `args` with a match's `seed`, if there is one: the same seed deals the
+/// same game on any phone.
+func seeded(_ args: [String: Any], _ seed: UInt64?) -> [String: Any] {
+    guard let seed else { return args }
+    return args.merging(["seed": seed]) { _, new in new }
+}

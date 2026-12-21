@@ -25,6 +25,8 @@ struct CrosswordView: View {
         var lit = false
         /// Shown for points, not found.
         var bought = false
+        /// In a match, found by the other player.
+        var taken = false
         /// What showing its letter would cost.
         var cost = 0
     }
@@ -39,6 +41,9 @@ struct CrosswordView: View {
                 if let word = entry.word {
                     cell.letter = Character(word[word.index(word.startIndex, offsetBy: k)].uppercased())
                     cell.found = cell.found || entry.found
+                    // A square both players' words cross is theirs only if
+                    // nothing of this player's goes through it.
+                    cell.taken = (cell.taken || entry.taken) && !cell.found
                     if word == highlight {
                         cell.words.insert(word, at: 0)
                         cell.lit = true
@@ -107,7 +112,7 @@ struct CrosswordView: View {
             if let letter = cell.letter {
                 Text(String(letter))
                     .font(.custom(cell.bought ? "Baskerville-SemiBoldItalic" : "Baskerville-SemiBold", size: size * 0.62))
-                    .foregroundStyle(cell.bought ? Library.gilt : cell.found ? Library.ink : Library.stamp)
+                    .foregroundStyle(cell.bought ? Library.gilt : cell.found ? Library.ink : cell.taken ? Library.rival : Library.stamp)
                     .transition(.scale(scale: 0.4).combined(with: .opacity))
             }
         }

@@ -3,7 +3,9 @@
 //! - `sudoku.catalog`: every rule by tier, with puzzles available and stats
 //! - `sudoku.example {technique}`: a worked example of a rule
 //! - `sudoku.current`: the game in progress, or null
-//! - `sudoku.new {technique}`: deals a puzzle whose hardest rule is that one
+//! - `sudoku.new {technique, seed?}`: deals a puzzle whose hardest rule is
+//!   that one. With a `seed`, the same seed deals the same bank puzzle on any
+//!   phone, for a match.
 //! - `sudoku.grade {puzzle}`: which rules a typed-in puzzle needs
 //! - `sudoku.enter {puzzle}`: starts playing a typed-in puzzle
 //! - `sudoku.place {cell, digit}`, `sudoku.note {cell, digit}`,
@@ -142,6 +144,11 @@ fn new_game(core: &Core, args: &Value) -> Result<Value> {
     let id: String = arg(args, "technique")?;
     let technique = Technique::from_id(&id).ok_or_else(|| Error::new(format!("no rule called {id}")))?;
     let entries: Vec<&bank::Entry> = bank::for_technique(technique).collect();
+    if let Some(mut rng) = super::seed(args) {
+        let entry = (!entries.is_empty()).then(|| entries[rng.below(entries.len())].clone());
+        let entry = entry.ok_or_else(|| Error::new(format!("No puzzles needing {} yet.", technique.name())))?;
+        return core.start(bank_game(rng.id(), &entry)?);
+    }
     let fresh: Vec<&bank::Entry> = {
         let db = core.db();
         entries.iter().copied().filter(|e| !db.was_dealt(GAME, &e.puzzle).unwrap_or(false)).collect()

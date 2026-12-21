@@ -5,8 +5,10 @@ import Foundation
 protocol AnagramService: Sendable {
     func catalog() async throws -> AnagramCatalog
     func current() async throws -> AnagramGame?
-    /// `grid` is the most cells the crossword can be across and down.
-    func newGame(length: Int, grid: GridLimits) async throws -> AnagramGame
+    /// `grid` is the most cells the crossword can be across and down. With a
+    /// `seed`, it's a match: the same seed and grid deal the same puzzle on
+    /// any phone, and the other player's words come in by `opponentFound`.
+    func newGame(length: Int, grid: GridLimits, seed: UInt64?) async throws -> AnagramGame
     func enter(letters: String, grid: GridLimits) async throws -> AnagramGame
     func guess(_ word: String) async throws -> AnagramGuessResult
     /// Shows the crossword's letter at (row, col), for a point a letter of
@@ -17,16 +19,24 @@ protocol AnagramService: Sendable {
     func next(grid: GridLimits) async throws -> AnagramGame
     /// Shows every word and ends the game, for a point a blank square.
     func giveUp() async throws -> AnagramGame
+    /// In a match, the other player found `word`. If both found it, the
+    /// phone that `winsTies` (the host) keeps it.
+    func opponentFound(_ word: String, winsTies: Bool) async throws -> AnagramGame
     func abandon() async throws
     func define(_ word: String) async throws -> WordDefinition
 }
 
 /// The most cells a puzzle's crossword can be across and down: what fits on
 /// the screen.
-struct GridLimits: Equatable, Sendable {
+struct GridLimits: Codable, Equatable, Sendable {
     var cols: Int
     var rows: Int
     static let phone = GridLimits(cols: 14, rows: 10)
+
+    /// What fits on both of two screens.
+    func shared(with other: GridLimits) -> GridLimits {
+        GridLimits(cols: min(cols, other.cols), rows: min(rows, other.rows))
+    }
 }
 
 /// `AnagramService` over the Rust engine (`anagram.*` in core/src/api/anagram.rs).
@@ -54,9 +64,13 @@ struct EngineAnagramService: AnagramService {
         try await engine.call("anagram.current", [:], as: AnagramGame?.self)
     }
 
-    func newGame(length: Int, grid: GridLimits) async throws -> AnagramGame {
-        try await engine.call("anagram.new", withDictionary(["length": length, "cols": grid.cols, "rows": grid.rows]),
-                              as: AnagramGame.self)
+    func newGame(length: Int, grid: GridLimits, seed: UInt64?) async throws -> AnagramGame {
+        var args: [String: Any] = ["length": length, "cols": grid.cols, "rows": grid.rows]
+        if let seed {
+            args["seed"] = seed
+            args["versus"] = true
+        }
+        return try await engine.call("anagram.new", withDictionary(args), as: AnagramGame.self)
     }
 
     func enter(letters: String, grid: GridLimits) async throws -> AnagramGame {
@@ -80,11 +94,21 @@ struct EngineAnagramService: AnagramService {
         try await engine.call("anagram.give_up", [:], as: AnagramGame.self)
     }
 
+    func opponentFound(_ word: String, winsTies: Bool) async throws -> AnagramGame {
+        try await engine.call("anagram.opponent_found", ["word": word, "wins_ties": winsTies], as: AnagramGame.self)
+    }
+
     func abandon() async throws {
         _ = try await engine.call("anagram.abandon", [:], as: Nothing.self)
     }
 
     func define(_ word: String) async throws -> WordDefinition {
         try await engine.call("anagram.define", withDictionary(["word": word]), as: WordDefinition.self)
+    }
+}
+
+extension AnagramService {
+    func newGame(length: Int, grid: GridLimits) async throws -> AnagramGame {
+        try await newGame(length: length, grid: grid, seed: nil)
     }
 }

@@ -62,11 +62,11 @@ final class BlocksStore {
     }
 
     @discardableResult
-    func start() async -> Bool {
+    func start(seed: UInt64? = nil) async -> Bool {
         busy = true
         defer { busy = false }
         do {
-            setGame(try await service.newGame())
+            setGame(try await service.newGame(seed: seed))
             return true
         } catch {
             self.error = error.localizedDescription

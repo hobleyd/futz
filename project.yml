@@ -59,6 +59,11 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         LSApplicationCategoryType: public.app-category.puzzle-games
         NSCameraUsageDescription: Futz reads a Sudoku from a photo of a newspaper or book, so you don't have to type it in.
+        # Head to head: finding another phone running Futz nearby (MultipeerConnectivity).
+        NSLocalNetworkUsageDescription: Futz looks for phones nearby so you can play a friend head to head.
+        NSBonjourServices:
+          - _futz-match._tcp
+          - _futz-match._udp
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

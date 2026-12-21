@@ -44,8 +44,8 @@ struct AnagramGameView: View {
             }
         }
         #endif
-        .confirmationDialog("Give up?", isPresented: $confirmGiveUp, titleVisibility: .visible) {
-            Button("Give Up", role: .destructive) { Task { await store.giveUp() } }
+        .confirmationDialog(versus ? "End the match?" : "Give up?", isPresented: $confirmGiveUp, titleVisibility: .visible) {
+            Button(versus ? "End the Match" : "Give Up", role: .destructive) { Task { await store.giveUp() } }
         } message: {
             Text(giveUpMessage)
         }
@@ -53,6 +53,7 @@ struct AnagramGameView: View {
             switch new?.result {
             case .found: .success
             case nil: nil
+            case .taken where new?.byOpponent == true: .impact(weight: .light)
             default: .warning
             }
         }
@@ -99,7 +100,8 @@ struct AnagramGameView: View {
             .layoutPriority(1)
             if !onShelf { Spacer(minLength: 0) }
             HStack(spacing: 8) {
-                if !game.finished {
+                // In a match, letters can't be shown.
+                if !game.finished && !game.versus {
                     LetterPicker(active: picking) {
                         picking.toggle()
                         if picking { withAnimation(.snappy) { showingShelf = false } }
@@ -119,7 +121,8 @@ struct AnagramGameView: View {
             .padding(.horizontal, 10)
             .padding(.top, 8)
             if game.completed {
-                CompletedCard(game: game, busy: store.busy, onNext: { Task { await store.nextPuzzle() } })
+                CompletedCard(game: game, busy: store.busy, opponent: store.opponentName,
+                              onNext: { Task { await store.nextPuzzle() } })
                     .padding()
             } else if game.finished {
                 FinishedCard(game: game,
@@ -165,7 +168,15 @@ struct AnagramGameView: View {
             Text(store.game.map { $0.source == "entered" ? "Your letters" : "\($0.letters.count) letters" } ?? "Anagrams")
                 .font(Library.serif(18, bold: true))
                 .foregroundStyle(Library.ink)
-            if let game = store.game {
+            if let game = store.game, game.versus {
+                Text("\(game.gridFound) of \(game.gridTotal) shelved · you \(game.score) · \(store.opponentName) \(game.opponentScore)")
+                    .font(Library.serif(13, italic: true).monospacedDigit())
+                    .foregroundStyle(Library.faded)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: game.score + game.opponentScore)
+            } else if let game = store.game {
                 Text("\(game.puzzle > 1 ? "No. \(game.puzzle) · " : "")\(game.gridFound) of \(game.gridTotal) shelved · \(game.score) points")
                     .font(Library.serif(13, italic: true).monospacedDigit())
                     .foregroundStyle(Library.faded)
@@ -179,15 +190,20 @@ struct AnagramGameView: View {
         Menu {
             Button("Shuffle", systemImage: "shuffle") { store.shuffle() }
                 .disabled(store.game?.finished != false)
-            Button("Give Up", systemImage: "flag") { confirmGiveUp = true }
+            Button(versus ? "End the Match" : "Give Up", systemImage: "flag") { confirmGiveUp = true }
                 .disabled(store.game?.finished != false)
         } label: {
             Image(systemName: "ellipsis.circle")
         }
     }
 
+    private var versus: Bool { store.game?.versus == true }
+
     private var giveUpMessage: String {
         guard let game = store.game else { return "" }
+        if game.versus {
+            return "That shows every word and ends the match for you both. The higher score wins: you have \(game.score), \(store.opponentName) \(game.opponentScore)."
+        }
         let ends = "That shows every word and ends the game."
         switch game.blanks {
         case 0: return ends
@@ -210,12 +226,23 @@ struct AnagramGameView: View {
                 .tracking(4)
                 .foregroundStyle(Library.ink)
         } else if showFeedback, let feedback = store.feedback {
-            Label(message(feedback), systemImage: feedback.result == .found ? "books.vertical.fill" : feedback.result == .alreadyFound ? "bookmark.fill" : "hand.raised.fill")
+            Label(message(feedback), systemImage: icon(feedback))
                 .font(Library.serif(18, bold: feedback.result == .found, italic: feedback.result != .found))
-                .foregroundStyle(feedback.result == .found ? Library.leather : Library.stamp)
+                .foregroundStyle(feedback.result == .found ? Library.leather : feedback.result == .taken ? Library.rival : Library.stamp)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .transition(.opacity)
         } else {
             Color.clear
+        }
+    }
+
+    private func icon(_ f: AnagramStore.Feedback) -> String {
+        switch f.result {
+        case .found: "books.vertical.fill"
+        case .alreadyFound: "bookmark.fill"
+        case .taken: "person.fill"
+        default: "hand.raised.fill"
         }
     }
 
@@ -228,6 +255,12 @@ struct AnagramGameView: View {
                 "\(f.word), shelved"
             }
         case .alreadyFound: "\(f.word) is already on the shelf"
+        case .taken:
+            if f.byOpponent, let w = store.game?.words.first(where: { $0.word == f.word.lowercased() }) {
+                "\(store.opponentName) shelved \(f.word) · +\(w.points)"
+            } else {
+                "\(store.opponentName) shelved \(f.word) first"
+            }
         case .tooShort: "Shh! At least \(store.catalog?.minWord ?? 3) letters"
         case .notTheLetters: "\(f.word) isn't in these letters"
         case .notAWord: "Shh! No \(f.word) in the catalogue"
@@ -255,7 +288,7 @@ private struct WordList: View {
         let length: Int
         let items: [(index: Int, word: AnagramGame.Word)]
         var id: Int { length }
-        var found: Int { items.filter(\.word.found).count }
+        var found: Int { items.filter { $0.word.found || $0.word.taken }.count }
     }
 
     private var groups: [LengthGroup] {
@@ -334,9 +367,9 @@ private struct WordCell: View {
         Group {
             if let text = word.word {
                 Text(text.uppercased())
-                    .font(.custom(word.found ? "Baskerville-SemiBold" : "Baskerville-Italic", size: 16))
+                    .font(.custom(word.found || word.taken ? "Baskerville-SemiBold" : "Baskerville-Italic", size: 16))
                     .tracking(0.5)
-                    .foregroundStyle(highlighted ? Library.leather : word.found ? Library.ink : Library.stamp)
+                    .foregroundStyle(highlighted ? Library.leather : word.found ? Library.ink : word.taken ? Library.rival : Library.stamp)
                     .lineLimit(1)
                     .fixedSize()
             } else {
@@ -420,7 +453,7 @@ private struct ShelfBar: View {
                 }
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 1) {
-                    Text(showingShelf ? "\(game.gridFound) of \(game.gridTotal)" : "\(extras.filter(\.found).count) of \(extras.count)")
+                    Text(showingShelf ? "\(game.gridFound) of \(game.gridTotal)" : "\(extras.filter { $0.found || $0.taken }.count) of \(extras.count)")
                         .font(Library.serif(17, bold: true).monospacedDigit())
                         .foregroundStyle(Library.ink)
                         .contentTransition(.numericText())
@@ -471,6 +504,8 @@ private struct ShelfBar: View {
 private struct CompletedCard: View {
     let game: AnagramGame
     let busy: Bool
+    /// In a match, the other player's name.
+    let opponent: String
     var onNext: () -> Void
 
     var body: some View {
@@ -478,7 +513,7 @@ private struct CompletedCard: View {
             Text("Every volume shelved!")
                 .font(Library.serif(24, bold: true))
                 .foregroundStyle(Library.ink)
-            Text("\(game.score) points so far · \(game.found) of \(game.total) words")
+            Text(game.versus ? "You \(game.score) · \(opponent) \(game.opponentScore)" : "\(game.score) points so far · \(game.found) of \(game.total) words")
                 .font(Library.serif(16, bold: true).monospacedDigit())
                 .foregroundStyle(Library.leather)
             if let word = game.sourceWord {
@@ -487,15 +522,17 @@ private struct CompletedCard: View {
             Text("Tap a word for its definition")
                 .font(Library.serif(14, italic: true))
                 .foregroundStyle(Library.faded)
-            Button(action: onNext) {
-                HStack(spacing: 8) {
-                    if busy { ProgressView().controlSize(.small) }
-                    Text("Next \(game.letters.count) Letters")
+            if !game.versus {
+                Button(action: onNext) {
+                    HStack(spacing: 8) {
+                        if busy { ProgressView().controlSize(.small) }
+                        Text("Next \(game.letters.count) Letters")
+                    }
                 }
+                .buttonStyle(LibraryButtonStyle())
+                .disabled(busy)
+                .padding(.top, 6)
             }
-            .buttonStyle(LibraryButtonStyle())
-            .disabled(busy)
-            .padding(.top, 6)
         }
         .frame(maxWidth: .infinity)
         .padding()
@@ -540,7 +577,7 @@ private struct FinishedCard: View {
             Text("\(game.score) points\(game.puzzle > 1 ? " · \(game.puzzle - 1) complete" : "") · \(game.found) of \(game.total) words")
                 .font(Library.serif(16, bold: true).monospacedDigit())
                 .foregroundStyle(Library.leather)
-            if game.blanks > 0 {
+            if game.blanks > 0 && !game.versus {
                 Text("Less \(game.blanks) for the blank \(game.blanks == 1 ? "square" : "squares")")
                     .font(Library.serif(14, italic: true).monospacedDigit())
                     .foregroundStyle(Library.faded)
@@ -553,15 +590,17 @@ private struct FinishedCard: View {
                     .font(Library.serif(14, italic: true))
                     .foregroundStyle(Library.stamp)
             }
-            HStack {
-                if game.source == "dealt" {
-                    Button("Another \(game.letters.count) Letters", action: onAnother)
-                        .buttonStyle(LibraryButtonStyle())
+            if !game.versus {
+                HStack {
+                    if game.source == "dealt" {
+                        Button("Another \(game.letters.count) Letters", action: onAnother)
+                            .buttonStyle(LibraryButtonStyle())
+                    }
+                    Button("Done", action: onDone)
+                        .buttonStyle(LibraryButtonStyle(prominent: false))
                 }
-                Button("Done", action: onDone)
-                    .buttonStyle(LibraryButtonStyle(prominent: false))
+                .padding(.top, 6)
             }
-            .padding(.top, 6)
         }
         .frame(maxWidth: .infinity)
         .padding()

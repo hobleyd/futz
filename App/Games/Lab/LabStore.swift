@@ -59,11 +59,11 @@ final class LabStore {
     }
 
     @discardableResult
-    func start(level: String) async -> Bool {
+    func start(level: String, seed: UInt64? = nil) async -> Bool {
         busy = true
         defer { busy = false }
         do {
-            setGame(try await service.newGame(level: level))
+            setGame(try await service.newGame(level: level, seed: seed))
             return true
         } catch {
             self.error = error.localizedDescription

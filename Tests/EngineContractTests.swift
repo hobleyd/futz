@@ -80,6 +80,38 @@ final class EngineContractTests: XCTestCase {
         XCTAssertEqual(game.source, "entered")
     }
 
+    /// Two phones in a match, each its own engine: the same seed deals the
+    /// same puzzle, and a word one finds is the other's no longer.
+    func testAnAnagramMatchBetweenTwoEngines() async throws {
+        func phone(_ name: String) -> EngineAnagramService {
+            EngineAnagramService(engine: Engine(dataDir: dir.appendingPathComponent(name)))
+        }
+        let (host, guest, peek) = (phone("host"), phone("guest"), phone("peek"))
+        let grid = GridLimits(cols: 11, rows: 8)
+        let mine = try await host.newGame(length: 6, grid: grid, seed: 1234)
+        let theirs = try await guest.newGame(length: 6, grid: grid, seed: 1234)
+        XCTAssertEqual(mine.letters, theirs.letters)
+        XCTAssertEqual(mine.grid, theirs.grid)
+        XCTAssertTrue(mine.versus)
+
+        // A third phone with the same seed gives up, to see the words.
+        _ = try await peek.newGame(length: 6, grid: grid, seed: 1234)
+        let revealed = try await peek.giveUp()
+        let word = try XCTUnwrap(revealed.grid.entries.first?.word)
+
+        let found = try await host.guess(word)
+        XCTAssertEqual(found.result, .found)
+        XCTAssertEqual(found.game.score, word.count)
+        let heard = try await guest.opponentFound(word, winsTies: false)
+        XCTAssertEqual(heard.opponentScore, word.count)
+        XCTAssertEqual(heard.score, 0)
+        XCTAssertEqual(heard.grid.entries.first { $0.word == word }?.taken, true)
+        let late = try await guest.guess(word)
+        XCTAssertEqual(late.result, .taken)
+        let ended = try await guest.giveUp()
+        XCTAssertEqual(ended.score, 0, "ending a match costs nothing")
+    }
+
     func testAnAnagramPuzzle() async throws {
         let anagrams = EngineAnagramService(engine: Engine(dataDir: dir))
         let catalog = try await anagrams.catalog()

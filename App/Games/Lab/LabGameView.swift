@@ -5,6 +5,7 @@ import SwiftUI
 struct LabGameView: View {
     @Bindable var store: LabStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.inMatch) private var inMatch
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// How far through animating `store.lastPour` the view is.
     @State private var stage: (id: UUID, step: PourStep)?
@@ -107,7 +108,7 @@ struct LabGameView: View {
             .padding(.horizontal, 6)
 
             if game.solved && activePour == nil {
-                SolvedCard(game: game,
+                SolvedCard(game: game, actions: !inMatch,
                            onAnother: { Task { await store.start(level: game.level.id) } },
                            onDone: { dismiss() })
                     .padding(.horizontal)
@@ -228,8 +229,10 @@ struct LabGameView: View {
         Menu {
             Button("Restart", systemImage: "arrow.counterclockwise") { confirmRestart = true }
                 .disabled(store.game?.canUndo != true)
-            Button("Abandon Experiment", systemImage: "xmark.bin", role: .destructive) { confirmAbandon = true }
-                .disabled(store.game?.solved != false)
+            if !inMatch {
+                Button("Abandon Experiment", systemImage: "xmark.bin", role: .destructive) { confirmAbandon = true }
+                    .disabled(store.game?.solved != false)
+            }
         } label: {
             Image(systemName: "ellipsis.circle")
         }
@@ -422,6 +425,8 @@ private struct LabButton: View {
 
 private struct SolvedCard: View {
     let game: LabGame
+    /// Another rack, or done (not in a match).
+    var actions = true
     var onAnother: () -> Void
     var onDone: () -> Void
 
@@ -436,16 +441,18 @@ private struct SolvedCard: View {
             Text("Sorted in \(game.moves) pours · \(game.hints == 0 ? "no hints" : "\(game.hints) hint\(game.hints == 1 ? "" : "s")")")
                 .font(.subheadline.monospacedDigit())
                 .foregroundStyle(.secondary)
-            HStack {
-                Button("Another Experiment", action: onAnother)
-                    .buttonStyle(.borderedProminent)
-                    .tint(Color.labGlow.opacity(0.85))
-                    .foregroundStyle(.black)
-                Button("Done", action: onDone)
-                    .buttonStyle(.bordered)
-                    .tint(Color.labGlow)
+            if actions {
+                HStack {
+                    Button("Another Experiment", action: onAnother)
+                        .buttonStyle(.borderedProminent)
+                        .tint(Color.labGlow.opacity(0.85))
+                        .foregroundStyle(.black)
+                    Button("Done", action: onDone)
+                        .buttonStyle(.bordered)
+                        .tint(Color.labGlow)
+                }
+                .padding(.top, 4)
             }
-            .padding(.top, 4)
         }
         .frame(maxWidth: .infinity)
         .padding()

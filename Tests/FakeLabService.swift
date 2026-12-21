@@ -30,7 +30,7 @@ final class FakeLabService: LabService, @unchecked Sendable {
     }
 
     func current() async throws -> LabGame? { lock.withLock { view() } }
-    func newGame(level: String) async throws -> LabGame {
+    func newGame(level: String, seed: UInt64?) async throws -> LabGame {
         if level == "nope" { throw EngineError(code: nil, message: "no level called nope") }
         return lock.withLock { view() }
     }

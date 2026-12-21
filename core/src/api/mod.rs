@@ -35,8 +35,17 @@ pub struct Core {
     rng: Mutex<Rng>,
     /// Game calls change one saved game, so they run one at a time.
     play: Mutex<()>,
-    /// The dictionary (dict.db), once a call has given its path, and that path.
-    dictionary: Mutex<Option<(PathBuf, Arc<Dictionary>)>>,
+}
+
+/// The dictionary (dict.db), once a call has given its path, and that path.
+/// Kept for the whole process: the app opens a second engine for matches
+/// against another phone, and one copy of the word list will do for both.
+static DICTIONARY: Mutex<Option<(PathBuf, Arc<Dictionary>)>> = Mutex::new(None);
+
+/// The `seed` a match deals from, so both phones deal the same game. Without
+/// one, a game is dealt at random (and not one dealt before).
+fn seed(args: &Value) -> Option<Rng> {
+    opt::<u64>(args, "seed").map(Rng::seeded)
 }
 
 /// A required argument.
@@ -63,7 +72,7 @@ impl Core {
     }
 
     pub fn with_db(data_dir: PathBuf, db: Db, rng: Rng) -> Core {
-        Core { data_dir, db: Mutex::new(db), rng: Mutex::new(rng), play: Mutex::new(()), dictionary: Mutex::new(None) }
+        Core { data_dir, db: Mutex::new(db), rng: Mutex::new(rng), play: Mutex::new(()) }
     }
 
     pub fn call(&self, method: &str, args: &Value) -> Result<Value> {

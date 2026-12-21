@@ -49,10 +49,11 @@ final class SudokuStore {
         return game
     }
 
-    /// Deals a puzzle needing `rule`. False (with `error` set) if it couldn't.
+    /// Deals a puzzle needing `rule` (from `seed`, in a match). False (with
+    /// `error` set) if it couldn't.
     @discardableResult
-    func start(rule: String) async -> Bool {
-        await replaceGame { try await self.service.newGame(rule: rule) }
+    func start(rule: String, seed: UInt64? = nil) async -> Bool {
+        await replaceGame { try await self.service.newGame(rule: rule, seed: seed) }
     }
 
     /// Starts playing a typed-in puzzle.

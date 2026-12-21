@@ -5,7 +5,8 @@ import Foundation
 protocol HexesService: Sendable {
     func catalog() async throws -> HexesCatalog
     func current() async throws -> HexesGame?
-    func newGame(level: String) async throws -> HexesGame
+    /// With a `seed` (a match), the same seed deals the same board on any phone.
+    func newGame(level: String, seed: UInt64?) async throws -> HexesGame
     func move(from: Int, to: Int) async throws -> HexesMoveResult
     func undo() async throws -> HexesGame
     func restart() async throws -> HexesGame
@@ -26,8 +27,8 @@ struct EngineHexesService: HexesService {
         try await engine.call("hexes.current", [:], as: HexesGame?.self)
     }
 
-    func newGame(level: String) async throws -> HexesGame {
-        try await engine.call("hexes.new", ["level": level], as: HexesGame.self)
+    func newGame(level: String, seed: UInt64?) async throws -> HexesGame {
+        try await engine.call("hexes.new", seeded(["level": level], seed), as: HexesGame.self)
     }
 
     func move(from: Int, to: Int) async throws -> HexesMoveResult {
@@ -48,5 +49,11 @@ struct EngineHexesService: HexesService {
 
     func abandon() async throws {
         _ = try await engine.call("hexes.abandon", [:], as: Nothing.self)
+    }
+}
+
+extension HexesService {
+    func newGame(level: String) async throws -> HexesGame {
+        try await newGame(level: level, seed: nil)
     }
 }

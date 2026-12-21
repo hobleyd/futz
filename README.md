@@ -129,6 +129,27 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
 - Each level counts the games played and the boards cleared, with your best score and the fewest
   moves you've cleared one in.
 
+## Head to Head
+
+- **Play someone nearby.** Both open Head to Head (under the games) and each phone lists the
+  others nearby, on the same Wi-Fi or close by over Bluetooth. Invite one; whoever invites
+  picks the games. The other side gets the same puzzle at the same moment: both phones deal
+  from the host's seed.
+- **Sudoku, Mad Lab and Hexes race.** The same puzzle, rack or board; first to finish wins
+  (each phone times from its own start, so the faster time wins even if messages cross).
+  Giving up hands it to the other player if they finish. A bar above the game shows the
+  other player's progress and the clock.
+- **Toy Blocks is for points.** Each hand is drawn from the seed and how many pieces have gone
+  down, so both get the same hands while their boards take the same pieces. Highest score once
+  you're both out of room wins.
+- **Anagrams share one puzzle.** The same letters and crossword (sized to the smaller screen).
+  A word goes to whoever finds it first: it fills in on both screens, in blue on the other's,
+  and the other can't find it. If both find a word before hearing of the other's, the host
+  keeps it, and both phones apply that rule, so they always agree. Letters can't be shown, and
+  either player can end the match; the higher score wins once the crossword's complete.
+- **Matches don't touch your own games.** They run on a second engine with its own saves and
+  stats (`Application Support/Futz/Match`), so the puzzle you're part-way through stays put.
+
 ## How it's built
 
     core/src/
@@ -169,6 +190,8 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
       Games/Lab/        Mad Lab: service, store, views, the flask and the reagents
       Games/Blocks/     Toy Blocks: service, store, views, the wooden blocks
       Games/Hexes/      Hexes: service, store, views, the gem tiles and the night sky
+      Match/            Head to Head: finding phones (MultipeerConnectivity), the
+                        messages, who won, the lobby and the match bar
     Tests/              XCTest: the store against a fake, the real engine's contract
     tools/              icon, install-to-iPhone, simulator
 

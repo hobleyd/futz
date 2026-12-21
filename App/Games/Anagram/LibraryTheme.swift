@@ -12,6 +12,8 @@ enum Library {
     static let leather = Color(red: 0.16, green: 0.29, blue: 0.22)
     static let mahogany = Color(red: 0.40, green: 0.18, blue: 0.11)
     static let stamp = Color(red: 0.66, green: 0.18, blue: 0.16)
+    /// In a match, the other player's words: another reader's ink.
+    static let rival = Color(red: 0.17, green: 0.29, blue: 0.55)
 
     static func serif(_ size: CGFloat, bold: Bool = false, italic: Bool = false) -> Font {
         let name = switch (bold, italic) {

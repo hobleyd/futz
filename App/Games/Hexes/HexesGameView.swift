@@ -7,6 +7,7 @@ import SwiftUI
 struct HexesGameView: View {
     @Bindable var store: HexesStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.inMatch) private var inMatch
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The stacks shown while a move is animating, in place of the game's.
     @State private var shown: [[Int]]?
@@ -85,10 +86,12 @@ struct HexesGameView: View {
         Menu {
             Button("Restart", systemImage: "arrow.counterclockwise") { confirmRestart = true }
                 .disabled(store.game?.canUndo != true)
-            Button("End Game", systemImage: "flag.checkered") { confirmFinish = true }
-                .disabled(store.game?.over != false)
-            Button("Abandon Board", systemImage: "xmark.bin", role: .destructive) { confirmAbandon = true }
-                .disabled(store.game?.over != false)
+            if !inMatch {
+                Button("End Game", systemImage: "flag.checkered") { confirmFinish = true }
+                    .disabled(store.game?.over != false)
+                Button("Abandon Board", systemImage: "xmark.bin", role: .destructive) { confirmAbandon = true }
+                    .disabled(store.game?.over != false)
+            }
         } label: {
             Image(systemName: "ellipsis.circle")
         }
@@ -116,7 +119,7 @@ struct HexesGameView: View {
             }
             .padding(.bottom, 8)
             if game.over && settled {
-                OverCard(game: game,
+                OverCard(game: game, actions: !inMatch,
                          onAnother: { Task { await store.start(level: game.level.id) } },
                          onDone: { dismiss() })
                     .padding(24)
@@ -551,6 +554,8 @@ private struct NightButton: View {
 
 private struct OverCard: View {
     let game: HexesGame
+    /// Another board, or done (not in a match).
+    var actions = true
     var onAnother: () -> Void
     var onDone: () -> Void
 
@@ -570,16 +575,18 @@ private struct OverCard: View {
             Text(game.cleared ? "Every tile flown, in \(game.moves) moves" : "\(game.score) of \(game.total) tiles flown")
                 .font(.subheadline.monospacedDigit())
                 .foregroundStyle(NightSky.mist)
-            HStack {
-                Button("Another Board", action: onAnother)
-                    .buttonStyle(.borderedProminent)
-                    .tint(NightSky.starlight.opacity(0.9))
-                    .foregroundStyle(NightSky.midnight)
-                Button("Done", action: onDone)
-                    .buttonStyle(.bordered)
-                    .tint(NightSky.starlight)
+            if actions {
+                HStack {
+                    Button("Another Board", action: onAnother)
+                        .buttonStyle(.borderedProminent)
+                        .tint(NightSky.starlight.opacity(0.9))
+                        .foregroundStyle(NightSky.midnight)
+                    Button("Done", action: onDone)
+                        .buttonStyle(.bordered)
+                        .tint(NightSky.starlight)
+                }
+                .padding(.top, 4)
             }
-            .padding(.top, 4)
         }
         .foregroundStyle(NightSky.starlight)
         .frame(maxWidth: .infinity)

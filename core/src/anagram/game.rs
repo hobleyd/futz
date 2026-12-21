@@ -8,6 +8,11 @@
 //! scores a point a letter, or two a letter if it isn't in the crossword.
 //! Showing a letter in the crossword costs a point for each letter of the
 //! words through it (both, where two cross).
+//!
+//! In a match (`versus`), two phones play the same puzzle at once. A word
+//! the other player finds first is `taken`: it fills in here, scores for
+//! them, and can't be found here. Letters can't be shown, and giving up
+//! (ending the match) costs nothing, so the score is the words alone.
 
 use super::crossword::{lay_out, Crossword, Limits};
 use super::dictionary::{letter_counts, makes, Dictionary};
@@ -52,6 +57,12 @@ pub struct Game {
     /// How many puzzles were completed before this one in the game.
     #[serde(default)]
     pub cleared: u32,
+    /// A match against another phone.
+    #[serde(default)]
+    pub versus: bool,
+    /// In a match, the words the other player found, in the order found.
+    #[serde(default)]
+    pub taken: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -59,6 +70,8 @@ pub struct Game {
 pub enum Guess {
     Found,
     AlreadyFound,
+    /// In a match, the other player found it first.
+    Taken,
     TooShort,
     /// Uses a letter that isn't there, or one too many times.
     NotTheLetters,
@@ -71,6 +84,8 @@ pub struct WordView {
     /// The word, once found or revealed.
     pub word: Option<String>,
     pub found: bool,
+    /// Found by the other player, in a match.
+    pub taken: bool,
     pub in_grid: bool,
     /// What it scores (or scored).
     pub points: usize,
@@ -86,6 +101,8 @@ pub struct EntryView {
     /// The word, once found or revealed.
     pub word: Option<String>,
     pub found: bool,
+    /// Found by the other player, in a match.
+    pub taken: bool,
 }
 
 /// A letter the player asked to see.
@@ -133,6 +150,10 @@ pub struct GameView {
     pub completed: bool,
     /// Given up: the game's over.
     pub revealed: bool,
+    /// A match against another phone.
+    pub versus: bool,
+    /// In a match, what the other player's words score.
+    pub opponent_score: i64,
 }
 
 /// Lower-cases `text` and keeps only its letters.
@@ -168,6 +189,8 @@ impl Game {
             shown: Vec::new(),
             carried: 0,
             cleared: 0,
+            versus: false,
+            taken: Vec::new(),
         }
     }
 
@@ -207,13 +230,21 @@ impl Game {
             shown: Vec::new(),
             carried: 0,
             cleared: 0,
+            versus: false,
+            taken: Vec::new(),
         };
         game.lay_out(limits, rng);
         Ok(game)
     }
 
+    /// Found here, or (in a match) by the other player.
+    fn claimed(&self, word: &str) -> bool {
+        self.found.iter().chain(&self.taken).any(|w| w == word)
+    }
+
+    /// Words in the crossword found, by either player in a match.
     fn grid_found(&self) -> usize {
-        self.grid.placements.iter().filter(|p| self.found.contains(&p.word)).count()
+        self.grid.placements.iter().filter(|p| self.claimed(&p.word)).count()
     }
 
     fn grid_done(&self) -> bool {
@@ -239,8 +270,13 @@ impl Game {
     pub fn score(&self) -> i64 {
         let words: usize = self.found.iter().map(|w| self.points(w)).sum();
         let shown: usize = self.shown.iter().map(|&(row, col)| self.letter_cost(row, col)).sum();
-        let blanks = if self.revealed { self.blanks() } else { 0 };
+        let blanks = if self.revealed && !self.versus { self.blanks() } else { 0 };
         self.carried + words as i64 - shown as i64 - blanks as i64
+    }
+
+    /// In a match, what the other player's words score.
+    pub fn opponent_score(&self) -> i64 {
+        self.taken.iter().map(|w| self.points(w) as i64).sum()
     }
 
     /// Squares in the crossword with no letter showing: in no word found,
@@ -267,7 +303,7 @@ impl Game {
 
     /// Whether a word through (row, col) has been found.
     fn known(&self, row: usize, col: usize) -> bool {
-        self.grid.placements.iter().any(|p| self.found.contains(&p.word) && p.cells().any(|at| at == (row, col)))
+        self.grid.placements.iter().any(|p| self.claimed(&p.word) && p.cells().any(|at| at == (row, col)))
     }
 
     /// Shows the crossword's letter at (row, col), for `letter_cost`. A
@@ -275,6 +311,9 @@ impl Game {
     pub fn show_letter(&mut self, row: usize, col: usize) -> Result<()> {
         if self.finished() {
             return Err(Error::new("The puzzle's over."));
+        }
+        if self.versus {
+            return Err(Error::new("Letters can't be shown in a match."));
         }
         if self.letter_at(row, col).is_none() {
             return Err(Error::new("There's no letter there."));
@@ -293,6 +332,9 @@ impl Game {
         if self.found.contains(&word) {
             return Guess::AlreadyFound;
         }
+        if self.taken.contains(&word) {
+            return Guess::Taken;
+        }
         let fits = letter_counts(&self.letters).is_some_and(|counts| makes(&counts, &word));
         if !fits {
             return Guess::NotTheLetters;
@@ -305,6 +347,26 @@ impl Game {
             self.found.push(word);
         }
         Guess::Found
+    }
+
+    /// In a match, the other player found `word`. If it was found here too
+    /// (both found it before hearing of the other), the phone that
+    /// `wins_ties` keeps it and the other gives it up. Whether it changed
+    /// anything. It still counts once the puzzle's over: the other player
+    /// found it before they heard it was.
+    pub fn opponent_found(&mut self, text: &str, wins_ties: bool) -> bool {
+        let word = clean(text);
+        if !self.words.contains(&word) || self.taken.contains(&word) {
+            return false;
+        }
+        if let Some(i) = self.found.iter().position(|w| *w == word) {
+            if wins_ties {
+                return false;
+            }
+            self.found.remove(i);
+        }
+        self.taken.push(word);
+        true
     }
 
     /// Ends the game, showing every word, for a point a blank square. A
@@ -322,10 +384,12 @@ impl Game {
             .iter()
             .map(|w| {
                 let found = self.found.contains(w);
+                let taken = self.taken.contains(w);
                 WordView {
                     length: w.len(),
-                    word: (found || finished).then(|| w.clone()),
+                    word: (found || taken || finished).then(|| w.clone()),
                     found,
+                    taken,
                     in_grid: self.grid.contains(w),
                     points: self.points(w),
                 }
@@ -337,13 +401,15 @@ impl Game {
             .iter()
             .map(|p| {
                 let found = self.found.contains(&p.word);
+                let taken = self.taken.contains(&p.word);
                 EntryView {
                     row: p.row,
                     col: p.col,
                     across: p.across,
                     length: p.word.len(),
-                    word: (found || finished).then(|| p.word.clone()),
+                    word: (found || taken || finished).then(|| p.word.clone()),
                     found,
+                    taken,
                 }
             })
             .collect();
@@ -377,6 +443,8 @@ impl Game {
             finished,
             completed: self.completed(),
             revealed: self.revealed,
+            versus: self.versus,
+            opponent_score: self.opponent_score(),
         }
     }
 }

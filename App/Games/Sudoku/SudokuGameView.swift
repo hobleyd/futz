@@ -6,6 +6,7 @@ struct SudokuGameView: View {
     var onAnother: (String) -> Void = { _ in }
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.inMatch) private var inMatch
     @State private var ruleShown: RuleInfo?
     @State private var confirmAbandon = false
 
@@ -46,8 +47,8 @@ struct SudokuGameView: View {
                 .padding(.horizontal, 8)
 
             if game.solved {
-                SolvedCard(game: game, onAnother: game.technique.map { rule in { onAnother(rule.id) } },
-                           onDone: { dismiss() })
+                SolvedCard(game: game, onAnother: inMatch ? nil : game.technique.map { rule in { onAnother(rule.id) } },
+                           onDone: inMatch ? nil : { dismiss() })
                     .padding(.horizontal)
                 Spacer(minLength: 0)
             } else {
@@ -94,8 +95,10 @@ struct SudokuGameView: View {
                 Task { await store.autoNotes() }
             }
             .disabled(store.game?.solved != false)
-            Button("Give Up", systemImage: "flag", role: .destructive) { confirmAbandon = true }
-                .disabled(store.game?.solved != false)
+            if !inMatch {
+                Button("Give Up", systemImage: "flag", role: .destructive) { confirmAbandon = true }
+                    .disabled(store.game?.solved != false)
+            }
         } label: {
             Image(systemName: "ellipsis.circle")
         }
@@ -218,7 +221,7 @@ struct HintCard: View {
 private struct SolvedCard: View {
     let game: SudokuGame
     var onAnother: (() -> Void)?
-    var onDone: () -> Void
+    var onDone: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -251,7 +254,9 @@ private struct SolvedCard: View {
                 if let onAnother, let rule = game.technique {
                     Button("Another \(rule.name)", action: onAnother).buttonStyle(ChalkButtonStyle())
                 }
-                Button("Done", action: onDone).buttonStyle(ChalkButtonStyle(prominent: false))
+                if let onDone {
+                    Button("Done", action: onDone).buttonStyle(ChalkButtonStyle(prominent: false))
+                }
             }
             .padding(.top, 4)
         }

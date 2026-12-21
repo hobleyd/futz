@@ -8,10 +8,11 @@ struct FutzApp: App {
     @State private var lab = LabStore(service: EngineLabService.shared)
     @State private var blocks = BlocksStore(service: EngineBlocksService.shared)
     @State private var hexes = HexesStore(service: EngineHexesService.shared)
+    @State private var match = MatchCoordinator(engine: MatchCoordinator.matchEngine())
 
     var body: some Scene {
         WindowGroup {
-            HomeView(navigator: navigator, sudoku: sudoku, anagram: anagram, lab: lab, blocks: blocks, hexes: hexes)
+            HomeView(navigator: navigator, sudoku: sudoku, anagram: anagram, lab: lab, blocks: blocks, hexes: hexes, match: match)
         }
     }
 }

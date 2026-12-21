@@ -2,7 +2,9 @@
 //!
 //! - `blocks.catalog`: games played, the best score, whether one's in progress
 //! - `blocks.current`: the game in progress, or null
-//! - `blocks.new`: starts a game
+//! - `blocks.new {seed?}`: starts a game. With a `seed` (a match), every
+//!   hand is drawn from it and the hand's number, so two phones get the same
+//!   hands for as long as their boards take the same pieces.
 //! - `blocks.place {slot, row, col}`: puts the piece in hand `slot` with its
 //!   top-left at `(row, col)`: `{placement, game, best}`
 //! - `blocks.abandon`
@@ -10,7 +12,7 @@
 //! A finished game is recorded and its save cleared; its result keeps the
 //! score in `seconds` (higher is better).
 
-use super::{arg, Core};
+use super::{arg, opt, Core};
 use crate::blocks::game::Game;
 use crate::error::{Error, Result};
 use serde_json::{json, Value};
@@ -23,7 +25,7 @@ pub fn handle(core: &Core, method: &str, args: &Value) -> Option<Result<Value>> 
     Some(match method {
         "catalog" => catalog(core),
         "current" => core.load_blocks().map(|g| g.map_or(Value::Null, |g| json!(g.view()))),
-        "new" => new_game(core),
+        "new" => new_game(core, args),
         "place" => place(core, args),
         "abandon" => core.db().clear(GAME).map(|_| Value::Null),
         _ => Err(Error::new(format!("unknown method blocks.{method}"))),
@@ -61,11 +63,18 @@ fn catalog(core: &Core) -> Result<Value> {
     Ok(json!({ "played": played, "best": best, "in_progress": in_progress }))
 }
 
-fn new_game(core: &Core) -> Result<Value> {
+fn new_game(core: &Core, args: &Value) -> Result<Value> {
     let _turn = core.play.lock().unwrap_or_else(|e| e.into_inner());
-    let mut rng = core.rng().clone();
-    let game = Game::new(rng.id(), &mut rng);
-    *core.rng() = rng;
+    let id = core.rng().id();
+    let game = match opt::<u64>(args, "seed") {
+        Some(seed) => Game::seeded(id, seed),
+        None => {
+            let mut rng = core.rng().clone();
+            let game = Game::new(id, &mut rng);
+            *core.rng() = rng;
+            game
+        }
+    };
     core.store_blocks(&game)?;
     Ok(json!(game.view()))
 }
@@ -76,9 +85,15 @@ fn place(core: &Core, args: &Value) -> Result<Value> {
     let col: usize = arg(args, "col")?;
     let _turn = core.play.lock().unwrap_or_else(|e| e.into_inner());
     let mut game = core.load_blocks()?.ok_or_else(|| Error::new("There's no game of blocks in progress."))?;
-    let mut rng = core.rng().clone();
-    let placement = game.place(slot, row, col, &mut rng)?;
-    *core.rng() = rng;
+    let placement = match game.hand_rng() {
+        Some(mut rng) => game.place(slot, row, col, &mut rng)?,
+        None => {
+            let mut rng = core.rng().clone();
+            let placement = game.place(slot, row, col, &mut rng)?;
+            *core.rng() = rng;
+            placement
+        }
+    };
     core.store_blocks(&game)?;
     let (_, best) = core.best_blocks()?;
     Ok(json!({ "placement": placement, "game": game.view(), "best": best }))

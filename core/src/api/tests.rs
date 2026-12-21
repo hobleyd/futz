@@ -357,3 +357,114 @@ fn a_board_of_hexes_through_the_api() {
     assert!(call(&core, "hexes.current", json!({})).is_null());
     assert_eq!(call(&core, "hexes.catalog", json!({}))["levels"][4]["played"], 0, "abandoned isn't recorded");
 }
+
+/// Two phones' engines, each with its own random numbers and history.
+fn two_phones() -> (Core, Core) {
+    let a = Core::with_db(std::env::temp_dir(), Db::in_memory().unwrap(), Rng::seeded(11));
+    let b = Core::with_db(std::env::temp_dir(), Db::in_memory().unwrap(), Rng::seeded(99));
+    (a, b)
+}
+
+#[test]
+fn a_seed_deals_the_same_game_on_both_phones() {
+    let (a, b) = two_phones();
+    let seed = json!(0xDEAD_BEEF_u64);
+    for (method, args, key) in [
+        ("sudoku.new", json!({ "technique": "x_wing", "seed": seed }), "cells"),
+        ("lab.new", json!({ "level": "chemist", "seed": seed }), "flasks"),
+        ("hexes.new", json!({ "level": "enchanter", "seed": seed }), "stacks"),
+        ("blocks.new", json!({ "seed": seed }), "hand"),
+        ("anagram.new", with_dict(json!({ "length": 7, "cols": 12, "rows": 9, "seed": seed })), "grid"),
+    ] {
+        let one = call(&a, method, args.clone());
+        // Phone b has dealt something else first: the seed alone decides.
+        let mut unseeded = args.clone();
+        unseeded.as_object_mut().unwrap().remove("seed");
+        call(&b, method, unseeded);
+        let two = call(&b, method, args);
+        assert_eq!(one[key], two[key], "{method}");
+        assert_eq!(one["letters"], two["letters"], "{method}");
+    }
+    let other = call(&a, "lab.new", json!({ "level": "chemist", "seed": 1 }));
+    assert_ne!(other["flasks"], call(&b, "lab.current", json!({}))["flasks"], "another seed, another rack");
+}
+
+#[test]
+fn a_seeded_game_of_blocks_draws_the_same_hands_from_the_same_board() {
+    let (a, b) = two_phones();
+    let first = call(&a, "blocks.new", json!({ "seed": 5 }));
+    call(&b, "blocks.new", json!({ "seed": 5 }));
+    // Both play the same pieces to the same places, so their next hands match.
+    let mut game = first;
+    for _ in 0..6 {
+        let (slot, row, col) = first_fit(&game);
+        let one = call(&a, "blocks.place", json!({ "slot": slot, "row": row, "col": col }));
+        let two = call(&b, "blocks.place", json!({ "slot": slot, "row": row, "col": col }));
+        assert_eq!(one["game"]["hand"], two["game"]["hand"]);
+        game = one["game"].clone();
+    }
+}
+
+/// The first piece in hand and the first place it fits.
+fn first_fit(game: &Value) -> (usize, usize, usize) {
+    let size = game["size"].as_u64().unwrap() as usize;
+    let board = game["board"].as_array().unwrap();
+    for (slot, piece) in game["hand"].as_array().unwrap().iter().enumerate() {
+        let Some(cells) = piece["shape"]["cells"].as_array() else { continue };
+        let cells: Vec<(usize, usize)> =
+            cells.iter().map(|c| (c[0].as_u64().unwrap() as usize, c[1].as_u64().unwrap() as usize)).collect();
+        for row in 0..size {
+            for col in 0..size {
+                let fits = cells.iter().all(|&(r, c)| row + r < size && col + c < size && board[(row + r) * size + col + c].is_null());
+                if fits {
+                    return (slot, row, col);
+                }
+            }
+        }
+    }
+    panic!("nothing fits");
+}
+
+#[test]
+fn an_anagram_match_shares_the_words_out() {
+    let (host, guest) = two_phones();
+    let args = with_dict(json!({ "length": 6, "seed": 42, "versus": true }));
+    let game = call(&host, "anagram.new", args.clone());
+    call(&guest, "anagram.new", args);
+    assert_eq!(game["versus"], true);
+    let saved: crate::anagram::game::Game = serde_json::from_str(&host.db().load("anagram").unwrap().unwrap()).unwrap();
+    let words: Vec<String> = saved.grid.placements.iter().map(|p| p.word.clone()).collect();
+    assert!(words.len() >= 2);
+    let (w0, w1) = (&words[0], &words[1]);
+
+    // The host finds one; the guest hears of it, and can't find it now.
+    assert_eq!(call(&host, "anagram.guess", json!({ "word": w0 }))["result"], "found");
+    let seen = call(&guest, "anagram.opponent_found", json!({ "word": w0, "wins_ties": false }));
+    let entry = seen["grid"]["entries"].as_array().unwrap().iter().find(|e| e["word"] == json!(w0)).unwrap().clone();
+    assert_eq!((entry["taken"].as_bool(), entry["found"].as_bool()), (Some(true), Some(false)));
+    assert_eq!(seen["opponent_score"], w0.len());
+    assert_eq!(seen["score"], 0);
+    assert_eq!(call(&guest, "anagram.guess", json!({ "word": w0 }))["result"], "taken");
+
+    // Both find the next before hearing of the other's: the host keeps it.
+    call(&host, "anagram.guess", json!({ "word": w1 }));
+    call(&guest, "anagram.guess", json!({ "word": w1 }));
+    let h = call(&host, "anagram.opponent_found", json!({ "word": w1, "wins_ties": true }));
+    let g = call(&guest, "anagram.opponent_found", json!({ "word": w1, "wins_ties": false }));
+    assert_eq!(h["score"], g["opponent_score"]);
+    assert_eq!(g["score"], h["opponent_score"]);
+    assert_eq!(h["score"], (w0.len() + w1.len()) as i64);
+
+    // Letters can't be shown, and ending the match costs nothing.
+    assert!(guest.call("anagram.show_letter", &json!({ "row": 0, "col": 0 })).is_err());
+    let over = call(&guest, "anagram.give_up", json!({}));
+    assert_eq!(over["score"], 0, "no points off for blank squares");
+
+    // The guest finding the rest completes the crossword for both.
+    for w in &words[2..] {
+        call(&host, "anagram.opponent_found", json!({ "word": w, "wins_ties": true }));
+    }
+    let done = call(&host, "anagram.current", json!({}));
+    assert_eq!(done["completed"], true);
+    assert_eq!(done["grid_found"], done["grid_total"]);
+}

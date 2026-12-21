@@ -6,7 +6,8 @@ protocol SudokuService: Sendable {
     func catalog() async throws -> SudokuCatalog
     func current() async throws -> SudokuGame?
     func example(rule: String) async throws -> RuleExample
-    func newGame(rule: String) async throws -> SudokuGame
+    /// With a `seed` (a match), the same seed deals the same puzzle on any phone.
+    func newGame(rule: String, seed: UInt64?) async throws -> SudokuGame
     func grade(puzzle: String) async throws -> SudokuGrade
     func enter(puzzle: String) async throws -> SudokuGame
     func move(_ move: SudokuMove, elapsed: Double) async throws -> SudokuGame
@@ -31,8 +32,8 @@ struct EngineSudokuService: SudokuService {
         try await engine.call("sudoku.example", ["technique": rule], as: RuleExample.self)
     }
 
-    func newGame(rule: String) async throws -> SudokuGame {
-        try await engine.call("sudoku.new", ["technique": rule], as: SudokuGame.self)
+    func newGame(rule: String, seed: UInt64?) async throws -> SudokuGame {
+        try await engine.call("sudoku.new", seeded(["technique": rule], seed), as: SudokuGame.self)
     }
 
     func grade(puzzle: String) async throws -> SudokuGrade {
@@ -62,5 +63,11 @@ struct EngineSudokuService: SudokuService {
 
     func abandon() async throws {
         _ = try await engine.call("sudoku.abandon", [:], as: Nothing.self)
+    }
+}
+
+extension SudokuService {
+    func newGame(rule: String) async throws -> SudokuGame {
+        try await newGame(rule: rule, seed: nil)
     }
 }

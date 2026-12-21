@@ -124,4 +124,73 @@ final class AnagramStoreTests: XCTestCase {
         XCTAssertFalse(ok)
         XCTAssertNotNil(store.error)
     }
+
+    // MARK: Matches
+
+    private func match() async -> (AnagramStore, FakeAnagramService) {
+        await store(FakeAnagramService(game: .sample(versus: true)))
+    }
+
+    func testAWordFoundInAMatchIsSentToTheOtherPhone() async {
+        let (store, _) = await match()
+        var sent: [String] = []
+        store.onFound = { sent.append($0) }
+        await store.guess("EAT")
+        await store.guess("QQQ")
+        XCTAssertEqual(sent, ["eat"])
+    }
+
+    func testAWordTheOtherPlayerFoundIsTheirs() async {
+        let (store, fake) = await match()
+        store.opponentName = "Ada"
+        await store.opponentFound("tea", winsTies: true)
+        XCTAssertEqual(fake.opponentFinds.map(\.word), ["tea"])
+        XCTAssertEqual(store.feedback?.result, .taken)
+        XCTAssertEqual(store.feedback?.byOpponent, true)
+        XCTAssertEqual(store.game?.opponentScore, 6)
+        XCTAssertEqual(store.game?.words.first { $0.word == "tea" }?.taken, true)
+
+        await store.guess("TEA")
+        XCTAssertEqual(store.feedback?.result, .taken)
+        XCTAssertEqual(store.feedback?.byOpponent, false)
+        XCTAssertTrue(fake.guesses.isEmpty, "known to be theirs: not asked")
+    }
+
+    func testATieGoesToTheHost() async {
+        let (host, _) = await match()
+        await host.guess("EAT")
+        await host.opponentFound("eat", winsTies: true)
+        XCTAssertEqual(host.game?.words.first { $0.word == "eat" }?.found, true, "the host keeps it")
+
+        let (guest, _) = await match()
+        await guest.guess("EAT")
+        XCTAssertEqual(guest.lastFound, "eat")
+        await guest.opponentFound("eat", winsTies: false)
+        XCTAssertEqual(guest.game?.words.first { $0.word == "eat" }?.taken, true, "the guest gives it up")
+        XCTAssertNil(guest.lastFound)
+        XCTAssertEqual(guest.game?.score, 0)
+    }
+
+    func testEndingAMatchTellsTheOtherPhoneOnlyIfItWasThisOne() async {
+        var ended = 0
+        let (store, _) = await match()
+        store.onEndMatch = { ended += 1 }
+        await store.giveUp()
+        XCTAssertEqual(ended, 1)
+        XCTAssertEqual(store.game?.revealed, true)
+        XCTAssertEqual(store.game?.score, 0, "no points off in a match")
+
+        let (other, _) = await match()
+        other.onEndMatch = { ended += 1 }
+        await other.giveUp(fromOpponent: true)
+        XCTAssertEqual(other.game?.revealed, true)
+        XCTAssertEqual(ended, 1)
+    }
+
+    func testAMatchStartsFromTheSeedAndTheSharedGrid() async {
+        let (store, fake) = await store()
+        store.gridLimits = GridLimits(cols: 14, rows: 10)
+        await store.start(length: 6, seed: 9, grid: GridLimits(cols: 10, rows: 7))
+        XCTAssertEqual(fake.limits, [GridLimits(cols: 10, rows: 7)])
+    }
 }

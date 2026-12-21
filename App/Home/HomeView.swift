@@ -22,6 +22,9 @@ enum Route: Hashable {
     case blocksGame
     case hexes
     case hexesGame
+    /// Head to head: finding another phone, and picking a game.
+    case match
+    case matchGame
 }
 
 /// A game on the home screen.
@@ -42,6 +45,7 @@ struct HomeView: View {
     let lab: LabStore
     let blocks: BlocksStore
     let hexes: HexesStore
+    let match: MatchCoordinator
 
     /// Alphabetical, so a new game can be added anywhere in the list.
     private let games = [
@@ -85,6 +89,14 @@ struct HomeView: View {
                         }
                         .buttonStyle(WorkshopPress())
                     }
+                    NavigationLink(value: Route.match) {
+                        GameCard(entry: GameEntry(id: .match, name: "Head to Head",
+                                                  blurb: "Play someone nearby on the same game at once. First to finish wins; in Anagrams, each word goes to whoever finds it first.",
+                                                  systemImage: "person.2.fill", tint: Workshop.oxblood),
+                                 badge: match.connected ? "Playing \(match.opponentName)" : nil)
+                    }
+                    .buttonStyle(WorkshopPress())
+                    .padding(.top, 10)
                     Label("More mischief to come.", systemImage: "flame")
                         .font(Workshop.didot(15, italic: true))
                         .foregroundStyle(Workshop.smoke)
@@ -125,9 +137,20 @@ struct HomeView: View {
                     HexesHomeView(store: hexes, navigator: navigator)
                 case .hexesGame:
                     HexesGameView(store: hexes)
+                case .match:
+                    MatchLobbyView(match: match, navigator: navigator)
+                case .matchGame:
+                    MatchGameView(match: match, navigator: navigator)
                 }
             }
+            // Out of head to head: stop looking for phones, and drop the match.
+            .onChange(of: navigator.path.contains(.match)) { _, inMatch in
+                if !inMatch { match.leave() }
+            }
             .task {
+                match.onStart = {
+                    if navigator.path.last != .matchGame { navigator.path.append(.matchGame) }
+                }
                 async let s: Void = sudoku.load()
                 async let a: Void = anagram.load()
                 async let l: Void = lab.load()
@@ -139,7 +162,7 @@ struct HomeView: View {
                 #endif
             }
         }
-        .alert("Something went wrong", isPresented: Binding(get: { error != nil }, set: { if !$0 { sudoku.error = nil; anagram.error = nil; lab.error = nil; blocks.error = nil; hexes.error = nil } })) {
+        .alert("Something went wrong", isPresented: Binding(get: { error != nil }, set: { if !$0 { clearErrors() } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(error ?? "")
@@ -148,6 +171,12 @@ struct HomeView: View {
 
     private var error: String? {
         sudoku.error ?? anagram.error ?? lab.error ?? blocks.error ?? hexes.error
+            ?? match.sudoku.error ?? match.anagram.error ?? match.lab.error ?? match.blocks.error ?? match.hexes.error
+    }
+
+    private func clearErrors() {
+        sudoku.error = nil; anagram.error = nil; lab.error = nil; blocks.error = nil; hexes.error = nil
+        match.sudoku.error = nil; match.anagram.error = nil; match.lab.error = nil; match.blocks.error = nil; match.hexes.error = nil
     }
 }
 
@@ -171,6 +200,10 @@ extension HomeView {
     /// most piles on; FUTZ_DEBUG_HEXES_PICK=1 then picks up a stack.
     func debugLaunch() async {
         let env = ProcessInfo.processInfo.environment
+        if let arg = env["FUTZ_DEBUG_MATCH"] {
+            await debugMatch(arg, env: env)
+            return
+        }
         if let level = env["FUTZ_DEBUG_HEXES"] {
             let started = level != "list" ? await hexes.start(level: level) : false
             navigator.path = started ? [.hexes, .hexesGame] : [.hexes]
@@ -256,6 +289,50 @@ extension HomeView {
         navigator.path = [.sudoku, .sudokuGame]
         if env["FUTZ_DEBUG_NOTES"] == "1" { await sudoku.autoNotes() }
         for _ in 0..<(Int(env["FUTZ_DEBUG_HINT"] ?? "") ?? 0) { await sudoku.askHint() }
+    }
+}
+#endif
+
+#if DEBUG
+extension HomeView {
+    /// FUTZ_DEBUG_MATCH=<game> opens Head to Head, invites the first phone
+    /// found and, once it's joined, starts that game: anagram:<length>,
+    /// sudoku:<rule id>, lab:<level id>, hexes:<level id> or blocks.
+    /// FUTZ_DEBUG_MATCH=join accepts the first invitation instead.
+    /// FUTZ_DEBUG_MATCH_SEED deals from that seed, FUTZ_DEBUG_MATCH_NAME names the phone, and FUTZ_DEBUG_MATCH_GUESS=<word,
+    /// word…> then guesses those words in a match of Anagrams, a second apart.
+    func debugMatch(_ arg: String, env: [String: String]) async {
+        // Detached: this task is cancelled once another screen's on top.
+        func pause(_ ms: Int) async { await Task.detached { try? await Task.sleep(for: .milliseconds(ms)) }.value }
+        if let name = env["FUTZ_DEBUG_MATCH_NAME"] { match.session.name = name }
+        navigator.path = [.match]
+        for _ in 0..<120 where match.opponent == nil {
+            if arg == "join" {
+                if match.session.invitation != nil { match.session.answer(true) }
+            } else if match.session.link == .searching, let peer = match.session.nearby.first {
+                match.session.invite(peer)
+            }
+            await pause(500)
+        }
+        if arg != "join" {
+            let parts = arg.split(separator: ":").map(String.init)
+            let level = parts.count > 1 ? parts[1] : ""
+            let game: MatchGame? = switch parts.first {
+            case "anagram": .anagram(length: Int(level) ?? 5)
+            case "sudoku": .sudoku(rule: level, name: level)
+            case "lab": .lab(level: level, name: level)
+            case "hexes": .hexes(level: level, name: level)
+            case "blocks": .blocks
+            default: nil
+            }
+            await pause(1000)
+            if let game { await match.start(game, seed: env["FUTZ_DEBUG_MATCH_SEED"].flatMap { UInt64($0) }) }
+        }
+        for _ in 0..<60 where match.setup == nil { await pause(500) }
+        for word in (env["FUTZ_DEBUG_MATCH_GUESS"] ?? "").split(separator: ",") {
+            await pause(1000)
+            await match.anagram.guess(String(word))
+        }
     }
 }
 #endif
