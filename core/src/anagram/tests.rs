@@ -339,6 +339,18 @@ mod definitions {
     }
 
     #[test]
+    fn marked_links_find_the_word_and_leave_the_text_to_show() {
+        use crate::anagram::definitions::marked_links;
+        assert_eq!(marked_links("Variant spelling of [[subpoena]]."), (vec!["subpoena".to_string()], "Variant spelling of subpoena.".to_string()));
+        assert_eq!(marked_links(" A sunk fence. See [[haha|Ha-ha]]. Mason."), (vec!["haha".to_string()], " A sunk fence. See Ha-ha. Mason.".to_string()));
+        assert_eq!(
+            marked_links("See [[Lecythis]], and [[monkeypot|Monkey-pot]]."),
+            (vec!["lecythis".to_string(), "monkeypot".to_string()], "See Lecythis, and Monkey-pot.".to_string())
+        );
+        assert_eq!(marked_links("an unclosed [[link"), (vec![], "an unclosed [[link".to_string()));
+    }
+
+    #[test]
     fn a_see_reference_shows_that_words_definition() {
         let d = dictionary().define("subpena").unwrap();
         let see = d.links.iter().find(|l| l.relation == "See").expect("a See link");

@@ -102,6 +102,30 @@ pub fn see_also(text: &str) -> Vec<String> {
     out
 }
 
+/// A meaning with its links marked, as Lexora writes them: "Variant
+/// spelling of [[subpoena]]", "See [[haha|Ha-ha]]". The words they go to,
+/// and the text with the marks taken out to show.
+pub fn marked_links(text: &str) -> (Vec<String>, String) {
+    let mut targets: Vec<String> = Vec::new();
+    let mut plain = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find("[[") {
+        let Some(len) = rest[start + 2..].find("]]") else { break };
+        let inner = &rest[start + 2..start + 2 + len];
+        let (target, shown) = inner.split_once('|').unwrap_or((inner, inner));
+        plain.push_str(&rest[..start]);
+        plain.push_str(shown);
+        // "Ha-ha" is "haha" in a word list.
+        let word = target.trim().replace('-', "").to_lowercase();
+        if !word.is_empty() && word.chars().all(|c| c.is_ascii_lowercase()) && !targets.contains(&word) {
+            targets.push(word);
+        }
+        rest = &rest[start + 2 + len + 2..];
+    }
+    plain.push_str(rest);
+    (targets, plain)
+}
+
 impl Definitions {
     /// Opens `dict.db` read-only. It's never written, so SQLite needn't lock it.
     pub fn open(path: &Path) -> Result<Definitions> {
@@ -162,11 +186,20 @@ impl Definitions {
                 out.senses.push(Sense { text: format!("{} {text}", relation.to_lowercase()), examples: Vec::new() });
                 continue;
             }
-            see.extend(see_also(text));
-            out.senses.push(Sense { text: text.to_string(), examples: examples.get(&def_id).cloned().unwrap_or_default() });
+            // A dictionary that marks its links says where they go; one that
+            // doesn't says "See …".
+            let text = if text.contains("[[") {
+                let (targets, plain) = marked_links(text);
+                see.extend(targets);
+                plain
+            } else {
+                see.extend(see_also(text));
+                text.to_string()
+            };
+            out.senses.push(Sense { text, examples: examples.get(&def_id).cloned().unwrap_or_default() });
         }
 
-        // "See …" in the meanings: that word's definition, after them.
+        // The words the meanings refer to: their definitions, after them.
         for target in see {
             if target == word || out.links.iter().any(|l| l.definition.word == target) || depth + 1 >= MAX_DEPTH {
                 continue;
