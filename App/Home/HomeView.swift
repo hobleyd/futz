@@ -300,7 +300,8 @@ extension HomeView {
     /// sudoku:<rule id>, lab:<level id>, hexes:<level id> or blocks.
     /// FUTZ_DEBUG_MATCH=join accepts the first invitation instead.
     /// FUTZ_DEBUG_MATCH_SEED deals from that seed, FUTZ_DEBUG_MATCH_NAME names the phone, and FUTZ_DEBUG_MATCH_GUESS=<word,
-    /// word…> then guesses those words in a match of Anagrams, a second apart.
+    /// word…> then guesses those words in a match of Anagrams, a second apart,
+    /// and FUTZ_DEBUG_MATCH_HINTS=<n> follows that many hints in a match of Mad Lab.
     func debugMatch(_ arg: String, env: [String: String]) async {
         // Detached: this task is cancelled once another screen's on top.
         func pause(_ ms: Int) async { await Task.detached { try? await Task.sleep(for: .milliseconds(ms)) }.value }
@@ -332,6 +333,13 @@ extension HomeView {
         for word in (env["FUTZ_DEBUG_MATCH_GUESS"] ?? "").split(separator: ",") {
             await pause(1000)
             await match.anagram.guess(String(word))
+        }
+        for _ in 0..<(Int(env["FUTZ_DEBUG_MATCH_HINTS"] ?? "") ?? 0) {
+            await pause(1200)
+            await match.lab.askHint()
+            guard let hint = match.lab.hint, let from = hint.from, let to = hint.to else { break }
+            await match.lab.tap(from)
+            await match.lab.tap(to)
         }
     }
 }

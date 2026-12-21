@@ -48,8 +48,23 @@ struct MatchGameView: View {
     }
 }
 
-/// Watches this player's game: says when it's finished, and how it's going.
+/// Watches this player's game: says how far they've got after every move,
+/// and when it's finished.
 private struct Watch: ViewModifier {
+    let match: MatchCoordinator
+    let game: MatchGame
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: match.liveProgress, initial: true) { _, progress in
+                if let progress { match.report(progress) }
+            }
+            .modifier(Finish(match: match, game: game))
+    }
+}
+
+/// Says when this player's game is finished: solved, or out of moves.
+private struct Finish: ViewModifier {
     let match: MatchCoordinator
     let game: MatchGame
 
@@ -58,33 +73,17 @@ private struct Watch: ViewModifier {
         case .anagram:
             content
         case .sudoku:
-            content
-                .onChange(of: match.sudoku.game?.solved) { _, solved in if solved == true { match.finished(solved: true) } }
-                .onChange(of: match.sudoku.game?.cells.filter { $0.value != 0 }.count) { _, filled in
-                    if let filled { match.report("\(filled) of 81 filled") }
-                }
+            content.onChange(of: match.sudoku.game?.solved) { _, solved in if solved == true { match.finished(solved: true) } }
         case .lab:
-            content
-                .onChange(of: match.lab.game?.solved) { _, solved in if solved == true { match.finished(solved: true) } }
-                .onChange(of: match.lab.game?.complete.filter { $0 }.count) { _, sealed in
-                    if let sealed, let game = match.lab.game { match.report("\(sealed) of \(game.level.colours) sorted") }
-                }
+            content.onChange(of: match.lab.game?.solved) { _, solved in if solved == true { match.finished(solved: true) } }
         case .hexes:
-            content
-                .onChange(of: match.hexes.game?.over) { _, over in
-                    if over == true, let game = match.hexes.game { match.finished(solved: game.cleared, score: game.score) }
-                }
-                .onChange(of: match.hexes.game?.score) { _, score in
-                    if let score, let game = match.hexes.game { match.report("\(score) of \(game.total) flown") }
-                }
+            content.onChange(of: match.hexes.game?.over) { _, over in
+                if over == true, let game = match.hexes.game { match.finished(solved: game.cleared, score: game.score) }
+            }
         case .blocks:
-            content
-                .onChange(of: match.blocks.game?.over) { _, over in
-                    if over == true, let game = match.blocks.game { match.finished(solved: true, score: game.score) }
-                }
-                .onChange(of: match.blocks.game?.score) { _, score in
-                    if let score { match.report("Score \(score)") }
-                }
+            content.onChange(of: match.blocks.game?.over) { _, over in
+                if over == true, let game = match.blocks.game { match.finished(solved: true, score: game.score) }
+            }
         }
     }
 }
@@ -93,13 +92,15 @@ private struct Watch: ViewModifier {
 /// a way to give up. Once it's decided, who won and what next.
 struct MatchBar: View {
     /// What the bar takes from the game's screen, before it's decided.
-    static let height: CGFloat = 58
+    static let height: CGFloat = 92
 
     let match: MatchCoordinator
     let setup: MatchSetup
     var onLobby: () -> Void
     var onLeave: () -> Void
     @State private var confirmGiveUp = false
+    /// Who's just taken the lead, shown for a moment.
+    @State private var lead: MatchLanes.Leader?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -115,6 +116,7 @@ struct MatchBar: View {
         .environment(\.colorScheme, .dark)
         .background(Workshop.soot.opacity(0.85), ignoresSafeAreaEdges: [])
         .animation(.snappy, value: match.verdict)
+        .animation(.snappy, value: lead)
         .sensoryFeedback(trigger: match.verdict) { _, new in
             switch new {
             case .won: .success
@@ -131,39 +133,70 @@ struct MatchBar: View {
     }
 
     private var playing: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "person.crop.circle.fill")
-                .font(.system(size: 28))
-                .foregroundStyle(Workshop.flame)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(match.opponentName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Workshop.ash)
-                    .lineLimit(1)
-                Text(theirLine)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(Workshop.smoke)
-                    .lineLimit(1)
-                    .contentTransition(.numericText())
-            }
-            Spacer(minLength: 4)
-            if setup.game.scoring == .race, let start = match.startedAt {
-                // The match clock: from the start, on each phone.
-                TimelineView(.periodic(from: start, by: 1)) { context in
-                    Text(formatDuration(context.date.timeIntervalSince(start)))
-                        .font(.headline.monospacedDigit())
-                        .foregroundStyle(Workshop.ash)
+        let lanes = match.lanes
+        return VStack(spacing: 6) {
+            HStack(spacing: 10) {
+                headline
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if setup.game.scoring == .race, let start = match.startedAt {
+                    // The match clock: from the start, on each phone.
+                    TimelineView(.periodic(from: start, by: 1)) { context in
+                        Text(formatDuration(context.date.timeIntervalSince(start)))
+                            .font(.headline.monospacedDigit())
+                            .foregroundStyle(Workshop.ash)
+                    }
+                }
+                if !match.myGameOver {
+                    Button(giveUpTitle) { confirmGiveUp = true }
+                        .font(.footnote.weight(.semibold))
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .tint(Workshop.brass)
                 }
             }
-            if !match.myGameOver {
-                Button(giveUpTitle) { confirmGiveUp = true }
-                    .font(.footnote.weight(.semibold))
-                    .buttonStyle(.bordered)
-                    .tint(Workshop.brass)
-            }
+            RaceLane(name: "You", lane: lanes.mine, tint: Workshop.flame, leading: lanes.leader == .me)
+            RaceLane(name: match.opponentName, lane: lanes.theirs, tint: Library.rival.mix(with: .white, by: 0.35),
+                     leading: lanes.leader == .them)
         }
         .padding(.horizontal, 14)
+        .padding(.vertical, 8)
         .frame(height: Self.height)
+        .onChange(of: lanes.leader) { _, now in
+            guard now != .level else { return }
+            lead = now
+        }
+        .task(id: lead) {
+            guard lead != nil else { return }
+            try? await Task.sleep(for: .seconds(2.5))
+            lead = nil
+        }
+        .sensoryFeedback(trigger: lead) { _, now in
+            switch now {
+            case .me: .impact(weight: .medium)
+            case .them: .warning
+            default: nil
+            }
+        }
+    }
+
+    /// Who's playing, or for a moment, who's just taken the lead.
+    @ViewBuilder
+    private var headline: some View {
+        if let lead {
+            Label(lead == .me ? "You're ahead!" : "\(match.opponentName) takes the lead!",
+                  systemImage: lead == .me ? "flame.fill" : "exclamationmark.circle.fill")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(lead == .me ? Workshop.flame : Workshop.ash)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .transition(.push(from: .bottom))
+        } else {
+            Text("You v \(match.opponentName)")
+                .font(Workshop.didot(17, bold: true))
+                .foregroundStyle(Workshop.ash)
+                .lineLimit(1)
+                .transition(.push(from: .bottom))
+        }
     }
 
     private func result(_ verdict: MatchVerdict) -> some View {
@@ -208,20 +241,6 @@ struct MatchBar: View {
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 
-    /// The other player's side of things.
-    private var theirLine: String {
-        if match.opponentLeft { return "Left the match" }
-        if let theirs = match.theirs {
-            if setup.game.scoring == .points, let score = theirs.score { return "Out of room · \(score)" }
-            return theirs.solved ? "Finished in \(formatDuration(theirs.seconds))" : "Gave up"
-        }
-        if setup.game.scoring == .words, let game = match.anagram.game {
-            return "\(game.opponentScore) points · you \(game.score)"
-        }
-        if match.mine?.solved == false { return "Still going · you gave up" }
-        return match.theirStatus ?? "Playing"
-    }
-
     private var giveUpTitle: String {
         switch setup.game.scoring {
         case .race: "Give Up"
@@ -261,5 +280,43 @@ struct MatchBar: View {
         case .lost: Workshop.smoke
         case .draw: Workshop.brass
         }
+    }
+}
+
+/// One player's lane: their name, a bar as full as they are far, and a few
+/// words on it.
+private struct RaceLane: View {
+    let name: String
+    let lane: MatchLanes.Lane
+    let tint: Color
+    let leading: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(name)
+                .font(.caption.weight(leading ? .bold : .medium))
+                .foregroundStyle(Workshop.ash)
+                .lineLimit(1)
+                .frame(width: 64, alignment: .leading)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.12))
+                    Capsule()
+                        .fill(tint.gradient)
+                        .frame(width: max(lane.fill > 0 ? 8 : 0, geo.size.width * lane.fill))
+                        .shadow(color: leading ? tint.opacity(0.7) : .clear, radius: 4)
+                }
+            }
+            .frame(height: 8)
+            .animation(.spring(duration: 0.5, bounce: 0.2), value: lane.fill)
+            Text(lane.text)
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(Workshop.smoke)
+                .lineLimit(1)
+                .contentTransition(.numericText())
+                .frame(width: 104, alignment: .trailing)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(name): \(lane.text)\(leading ? ", ahead" : "")")
     }
 }

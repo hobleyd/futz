@@ -77,8 +77,8 @@ enum MatchMessage: Codable, Sendable {
     case start(MatchSetup)
     /// Anagrams: a word found.
     case found(match: UUID, word: String)
-    /// How the game's going, in a few words ("Score 340").
-    case status(match: UUID, text: String)
+    /// How far the player's got, after every move.
+    case progress(match: UUID, progress: MatchProgress)
     case finished(match: UUID, result: MatchFinish)
     /// Anagrams: the player ended the match.
     case endMatch(match: UUID)

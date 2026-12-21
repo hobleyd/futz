@@ -19,7 +19,7 @@ import Observation
 @Observable
 final class MatchCoordinator {
     /// Bumped when the messages change in a way older builds can't follow.
-    static let protocolVersion = 1
+    static let protocolVersion = 2
 
     let session = MatchSession()
     let sudoku: SudokuStore
@@ -42,8 +42,9 @@ final class MatchCoordinator {
     private(set) var startedAt: Date?
     private(set) var mine: MatchFinish?
     private(set) var theirs: MatchFinish?
-    /// How the other player's game is going.
-    private(set) var theirStatus: String?
+    /// How far each player's got.
+    private(set) var myProgress: MatchProgress?
+    private(set) var theirProgress: MatchProgress?
     /// The other player left (or the connection dropped).
     private(set) var opponentLeft = false
     var error: String?
@@ -117,7 +118,6 @@ final class MatchCoordinator {
 
     private func disconnected() {
         opponentLeft = true
-        theirStatus = nil
     }
 
     // MARK: Messages
@@ -141,9 +141,9 @@ final class MatchCoordinator {
         case let .found(match, word):
             guard match == setup?.id else { return }
             Task { await anagram.opponentFound(word, winsTies: isHost) }
-        case let .status(match, text):
+        case let .progress(match, progress):
             guard match == setup?.id else { return }
-            theirStatus = text
+            theirProgress = progress
         case let .finished(match, result):
             guard match == setup?.id else { return }
             theirs = result
@@ -194,7 +194,8 @@ final class MatchCoordinator {
     private func reset() {
         mine = nil
         theirs = nil
-        theirStatus = nil
+        myProgress = nil
+        theirProgress = nil
         startedAt = nil
     }
 
@@ -213,10 +214,41 @@ final class MatchCoordinator {
         session.send(.finished(match: setup.id, result: result))
     }
 
-    /// How the game's going, for the other player's match bar.
-    func report(_ status: String) {
-        guard let setup, mine == nil else { return }
-        session.send(.status(match: setup.id, text: status))
+    /// How far this player's got, now: from their game.
+    var liveProgress: MatchProgress? {
+        switch setup?.game {
+        case .sudoku: sudoku.game.map(MatchProgress.sudoku)
+        case .lab: lab.game.map(MatchProgress.lab)
+        case .hexes: hexes.game.map(MatchProgress.hexes)
+        case .blocks: blocks.game.map(MatchProgress.blocks)
+        // Both phones know both scores already.
+        case .anagram, nil: nil
+        }
+    }
+
+    /// Tells the other phone how far this player's got, if it's changed.
+    func report(_ progress: MatchProgress) {
+        guard let setup, progress != myProgress else { return }
+        myProgress = progress
+        session.send(.progress(match: setup.id, progress: progress))
+    }
+
+    /// The race lanes in the match bar.
+    var lanes: MatchLanes {
+        if setup?.game.scoring == .words, let game = anagram.game {
+            return .make(mine: MatchProgress(score: game.score, text: "\(game.score) points"),
+                         theirs: MatchProgress(score: game.opponentScore, text: "\(game.opponentScore) points"))
+        }
+        var theirs = theirProgress
+        // Finished first: their lane's full, whatever last came through.
+        if let done = self.theirs, done.solved, setup?.game.scoring == .race {
+            theirs = MatchProgress(fraction: 1, text: "Finished in \(formatDuration(done.seconds))")
+        } else if let done = self.theirs, !done.solved, setup?.game.scoring == .race {
+            theirs?.text = "Gave up"
+        } else if opponentLeft {
+            theirs?.text = "Left the match"
+        }
+        return .make(mine: myProgress, theirs: theirs)
     }
 
     /// Who won, once it's known.

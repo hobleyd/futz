@@ -147,6 +147,9 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
   and the other can't find it. If both find a word before hearing of the other's, the host
   keeps it, and both phones apply that rule, so they always agree. Letters can't be shown, and
   either player can end the match; the higher score wins once the crossword's complete.
+- **See how the other player's doing.** A bar above the game races your lane against theirs,
+  filling after every move: squares filled in Sudoku, layers sorted in Mad Lab, tiles flown in
+  Hexes, points in Toy Blocks and Anagrams. It calls out each change of lead.
 - **Matches don't touch your own games.** They run on a second engine with its own saves and
   stats (`Application Support/Futz/Match`), so the puzzle you're part-way through stays put.
 

@@ -56,3 +56,44 @@ final class MatchVerdictTests: XCTestCase {
         }
     }
 }
+
+/// The race lanes: how far each player's got, and who's ahead.
+final class MatchProgressTests: XCTestCase {
+    func testARaceFillsByHowFarThrough() {
+        let lanes = MatchLanes.make(mine: MatchProgress(fraction: 0.5, text: "half"), theirs: MatchProgress(fraction: 0.25, text: "quarter"))
+        XCTAssertEqual(lanes.mine.fill, 0.5)
+        XCTAssertEqual(lanes.theirs.fill, 0.25)
+        XCTAssertEqual(lanes.leader, .me)
+    }
+
+    func testPointsFillAgainstTheHigherScore() {
+        let lanes = MatchLanes.make(mine: MatchProgress(score: 100, text: ""), theirs: MatchProgress(score: 400, text: ""))
+        XCTAssertEqual(lanes.mine.fill, 0.25)
+        XCTAssertEqual(lanes.theirs.fill, 1)
+        XCTAssertEqual(lanes.leader, .them)
+        let none = MatchLanes.make(mine: nil, theirs: nil)
+        XCTAssertEqual(none.leader, .level)
+        XCTAssertEqual(none.mine.text, "Starting")
+    }
+
+    func testSudokuCountsTheSquaresFilledWithoutAClash() {
+        var game = SudokuGame.sample()
+        XCTAssertEqual(MatchProgress.sudoku(game).fraction, 0)
+        var cells = game.cells
+        cells[1] = SudokuCell(value: 3, given: false, notes: [], conflict: false)
+        cells[2] = SudokuCell(value: 5, given: false, notes: [], conflict: true)
+        game = SudokuGame(id: game.id, puzzle: game.puzzle, technique: nil, uses: [], source: "bank", cells: cells,
+                          elapsed: 0, hints: 0, solved: false, canUndo: true, canRedo: false, remaining: game.remaining)
+        XCTAssertEqual(MatchProgress.sudoku(game).text, "1 of 80 filled")
+        XCTAssertEqual(MatchProgress.sudoku(game).fraction ?? 0, 1.0 / 80, accuracy: 1e-9)
+    }
+
+    func testLabCountsEachReagentsRunFromTheBottom() {
+        let level = LabLevel(id: "t", name: "T", blurb: "", colours: 2, flasks: 3)
+        let game = LabGame(id: "l", level: level, flasks: [[0, 0, 1, 1], [1, 0, 0, 1], []], capacity: 4,
+                           complete: [false, false, false], moves: 0, hints: 0, canUndo: false, solved: false, stuck: false)
+        // 0s: two at the bottom of the first; 1s: one at the bottom of the
+        // second. One of each is where a rack starts: 1 of the 6 others.
+        XCTAssertEqual(MatchProgress.lab(game).fraction, 1.0 / 6)
+    }
+}
