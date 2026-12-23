@@ -59,6 +59,9 @@ private struct Watch: ViewModifier {
             .onChange(of: match.liveProgress, initial: true) { _, progress in
                 if let progress { match.report(progress) }
             }
+            .onChange(of: match.liveBoard, initial: true) { _, board in
+                if let board { match.show(board) }
+            }
             .modifier(Finish(match: match, game: game))
     }
 }
@@ -101,6 +104,8 @@ struct MatchBar: View {
     @State private var confirmGiveUp = false
     /// Who's just taken the lead, shown for a moment.
     @State private var lead: MatchLanes.Leader?
+    /// Showing the other player's board big.
+    @State private var peeking = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -134,7 +139,33 @@ struct MatchBar: View {
 
     private var playing: some View {
         let lanes = match.lanes
-        return VStack(spacing: 6) {
+        return HStack(spacing: 10) {
+            if let board = match.theirBoard {
+                Button { peeking = true } label: {
+                    MiniBoard(board: board)
+                        .padding(4)
+                        .frame(width: 72, height: Self.height - 16)
+                        .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Workshop.brass.opacity(0.4), lineWidth: 0.75))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(match.opponentName)'s board")
+                .accessibilityHint("Shows it bigger")
+            }
+            lanesColumn(lanes)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(height: Self.height)
+        .sheet(isPresented: $peeking) {
+            PeekSheet(match: match)
+                .presentationDetents([.medium])
+                .presentationBackground(Workshop.soot)
+        }
+    }
+
+    private func lanesColumn(_ lanes: MatchLanes) -> some View {
+        VStack(spacing: 6) {
             HStack(spacing: 10) {
                 headline
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -158,9 +189,6 @@ struct MatchBar: View {
             RaceLane(name: match.opponentName, lane: lanes.theirs, tint: Library.rival.mix(with: .white, by: 0.35),
                      leading: lanes.leader == .them)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .frame(height: Self.height)
         .onChange(of: lanes.leader) { _, now in
             guard now != .level else { return }
             lead = now
@@ -297,7 +325,7 @@ private struct RaceLane: View {
                 .font(.caption.weight(leading ? .bold : .medium))
                 .foregroundStyle(Workshop.ash)
                 .lineLimit(1)
-                .frame(width: 64, alignment: .leading)
+                .frame(width: 52, alignment: .leading)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.12))
@@ -314,9 +342,37 @@ private struct RaceLane: View {
                 .foregroundStyle(Workshop.smoke)
                 .lineLimit(1)
                 .contentTransition(.numericText())
-                .frame(width: 104, alignment: .trailing)
+                .minimumScaleFactor(0.8)
+                .frame(width: 88, alignment: .trailing)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(name): \(lane.text)\(leading ? ", ahead" : "")")
+    }
+}
+
+/// The other player's board, big, as it changes.
+private struct PeekSheet: View {
+    let match: MatchCoordinator
+
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack {
+                Text("\(match.opponentName)'s board")
+                    .font(Workshop.didot(22, bold: true))
+                Spacer()
+                Text(match.lanes.theirs.text)
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(Workshop.smoke)
+                    .contentTransition(.numericText())
+            }
+            if let board = match.theirBoard {
+                MiniBoard(board: board)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .animation(.snappy, value: board)
+            }
+        }
+        .foregroundStyle(Workshop.ash)
+        .padding(20)
+        .environment(\.colorScheme, .dark)
     }
 }

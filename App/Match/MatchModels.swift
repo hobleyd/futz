@@ -79,6 +79,8 @@ enum MatchMessage: Codable, Sendable {
     case found(match: UUID, word: String)
     /// How far the player's got, after every move.
     case progress(match: UUID, progress: MatchProgress)
+    /// The player's board, after every move, for the other's miniature.
+    case board(match: UUID, board: MatchBoard)
     case finished(match: UUID, result: MatchFinish)
     /// Anagrams: the player ended the match.
     case endMatch(match: UUID)

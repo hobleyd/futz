@@ -19,7 +19,7 @@ import Observation
 @Observable
 final class MatchCoordinator {
     /// Bumped when the messages change in a way older builds can't follow.
-    static let protocolVersion = 2
+    static let protocolVersion = 3
 
     let session = MatchSession()
     let sudoku: SudokuStore
@@ -45,6 +45,9 @@ final class MatchCoordinator {
     /// How far each player's got.
     private(set) var myProgress: MatchProgress?
     private(set) var theirProgress: MatchProgress?
+    /// The other player's board, as last sent (nil in Anagrams: it's the same crossword).
+    private(set) var theirBoard: MatchBoard?
+    private var myBoard: MatchBoard?
     /// The other player left (or the connection dropped).
     private(set) var opponentLeft = false
     var error: String?
@@ -118,6 +121,11 @@ final class MatchCoordinator {
 
     private func disconnected() {
         opponentLeft = true
+        // In the lobby: look for someone else.
+        if setup == nil {
+            opponent = nil
+            session.startSearching()
+        }
     }
 
     // MARK: Messages
@@ -144,6 +152,9 @@ final class MatchCoordinator {
         case let .progress(match, progress):
             guard match == setup?.id else { return }
             theirProgress = progress
+        case let .board(match, board):
+            guard match == setup?.id else { return }
+            theirBoard = board
         case let .finished(match, result):
             guard match == setup?.id else { return }
             theirs = result
@@ -196,6 +207,8 @@ final class MatchCoordinator {
         theirs = nil
         myProgress = nil
         theirProgress = nil
+        myBoard = nil
+        theirBoard = nil
         startedAt = nil
     }
 
@@ -203,7 +216,13 @@ final class MatchCoordinator {
     func backToLobby() {
         reset()
         setup = nil
-        if isHost { session.send(.lobby) }
+        if connected {
+            if isHost { session.send(.lobby) }
+        } else {
+            // They left during the game: look for someone else.
+            opponent = nil
+            session.startSearching()
+        }
     }
 
     /// This player's game ended: finished, given up or out of moves.
@@ -231,6 +250,24 @@ final class MatchCoordinator {
         guard let setup, progress != myProgress else { return }
         myProgress = progress
         session.send(.progress(match: setup.id, progress: progress))
+    }
+
+    /// This player's board, now, as the other's miniature shows it.
+    var liveBoard: MatchBoard? {
+        switch setup?.game {
+        case .sudoku: sudoku.game.map(MatchBoard.sudoku)
+        case .lab: lab.game.map(MatchBoard.lab)
+        case .hexes: hexes.game.map(MatchBoard.hexes)
+        case .blocks: blocks.game.map(MatchBoard.blocks)
+        case .anagram, nil: nil
+        }
+    }
+
+    /// Sends this player's board to the other phone, if it's changed.
+    func show(_ board: MatchBoard) {
+        guard let setup, board != myBoard else { return }
+        myBoard = board
+        session.send(.board(match: setup.id, board: board))
     }
 
     /// The race lanes in the match bar.

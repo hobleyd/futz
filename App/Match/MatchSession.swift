@@ -10,6 +10,12 @@ import UIKit
 /// While searching, each phone both advertises itself and looks for others,
 /// so either can invite the other. Bonjour's service type is in Info.plist
 /// (`NSBonjourServices`), as iOS asks.
+///
+/// Each invitation, sent or accepted, gets a session of its own: the first
+/// to connect is kept and the rest dropped, so a stale invitation timing out
+/// can't take down the connection that worked. If both phones invite each
+/// other at once, the invitations carry a random token and the lower token's
+/// phone accepts the other's (and its own is turned down).
 @MainActor
 @Observable
 final class MatchSession: NSObject {
@@ -52,8 +58,14 @@ final class MatchSession: NSObject {
     var onDisconnect: ((MCPeerID) -> Void)?
 
     private static let nameKey = "matchName"
+    private static let peerKey = "matchPeer"
     private var me: MCPeerID
-    private var session: MCSession
+    /// The connected session.
+    private var session: MCSession?
+    /// Sessions for invitations sent or accepted, not yet connected.
+    private var pending: [MCSession] = []
+    /// Settles which invitation's kept when both phones invite each other.
+    private let token = UInt64.random(in: 0...UInt64.max)
     private var advertiser: MCNearbyServiceAdvertiser?
     private var browser: MCNearbyServiceBrowser?
 
@@ -61,11 +73,32 @@ final class MatchSession: NSObject {
         let saved = UserDefaults.standard.string(forKey: Self.nameKey) ?? ""
         let name = saved.isEmpty ? UIDevice.current.name : saved
         self.name = name
-        let me = MCPeerID(displayName: Self.peerName(name))
-        self.me = me
-        session = MCSession(peer: me, securityIdentity: nil, encryptionPreference: .required)
+        me = Self.peerID(for: name)
         super.init()
+    }
+
+    /// This phone's peer ID for a name. Kept from one launch to the next, as
+    /// Apple advises: a new one each time leaves the old one listed on other
+    /// phones for a while, and inviting that goes nowhere.
+    private static func peerID(for name: String) -> MCPeerID {
+        let display = peerName(name)
+        if let data = UserDefaults.standard.data(forKey: peerKey),
+           let saved = try? NSKeyedUnarchiver.unarchivedObject(ofClass: MCPeerID.self, from: data),
+           saved.displayName == display {
+            return saved
+        }
+        let id = MCPeerID(displayName: display)
+        if let data = try? NSKeyedArchiver.archivedData(withRootObject: id, requiringSecureCoding: true) {
+            UserDefaults.standard.set(data, forKey: peerKey)
+        }
+        return id
+    }
+
+    private func newSession() -> MCSession {
+        let session = MCSession(peer: me, securityIdentity: nil, encryptionPreference: .required)
         session.delegate = self
+        pending.append(session)
+        return session
     }
 
     /// MCPeerID wants a name of at most 63 bytes of UTF-8.
@@ -88,9 +121,7 @@ final class MatchSession: NSObject {
     func startSearching() {
         guard link == .idle else { return }
         if me.displayName != Self.peerName(name) {
-            me = MCPeerID(displayName: Self.peerName(name))
-            session = MCSession(peer: me, securityIdentity: nil, encryptionPreference: .required)
-            session.delegate = self
+            me = Self.peerID(for: name)
         }
         nearby = []
         problem = nil
@@ -108,7 +139,10 @@ final class MatchSession: NSObject {
     /// Stops advertising and looking, and drops any connection.
     func stop() {
         stopLooking()
-        session.disconnect()
+        session?.disconnect()
+        session = nil
+        pending.forEach { $0.disconnect() }
+        pending = []
         invitation?.reply(false)
         invitation = nil
         nearby = []
@@ -123,10 +157,15 @@ final class MatchSession: NSObject {
     }
 
     func invite(_ peer: MCPeerID) {
+        // They've asked already: that's a yes.
+        if invitation?.peer == peer {
+            answer(true)
+            return
+        }
         guard link == .searching, let browser else { return }
         invited = true
         link = .inviting(peer)
-        browser.invitePeer(peer, to: session, withContext: nil, timeout: 30)
+        browser.invitePeer(peer, to: newSession(), withContext: withUnsafeBytes(of: token.bigEndian) { Data($0) }, timeout: 30)
     }
 
     func answer(_ accept: Bool) {
@@ -142,7 +181,7 @@ final class MatchSession: NSObject {
     // MARK: Messages
 
     func send(_ message: MatchMessage) {
-        guard let peer = opponent, let data = try? JSONEncoder().encode(message) else { return }
+        guard let peer = opponent, let session, let data = try? JSONEncoder().encode(message) else { return }
         do {
             try session.send(data, toPeers: [peer], with: .reliable)
         } catch {
@@ -154,38 +193,71 @@ final class MatchSession: NSObject {
 
     private func found(_ peer: MCPeerID) {
         guard peer != me, !nearby.contains(peer) else { return }
-        nearby.append(peer)
+        // The same phone again under a new ID: the newer one's the one that answers.
+        if let old = nearby.firstIndex(where: { $0.displayName == peer.displayName }) {
+            nearby[old] = peer
+        } else {
+            nearby.append(peer)
+        }
     }
 
     private func lost(_ peer: MCPeerID) {
         nearby.removeAll { $0 == peer }
     }
 
-    private func invited(by peer: MCPeerID, reply: @escaping (Bool, MCSession?) -> Void) {
-        let session = session
+    private func invited(by peer: MCPeerID, context: Data?, reply: @escaping (Bool, MCSession?) -> Void) {
+        // Both invited each other at once: the lower token accepts.
+        if case let .inviting(invitee) = link, invitee.displayName == peer.displayName {
+            let theirs = context.flatMap { $0.count == 8 ? $0.withUnsafeBytes { UInt64(bigEndian: $0.loadUnaligned(as: UInt64.self)) } : nil }
+            if let theirs, token < theirs {
+                invited = false
+                link = .inviting(peer)
+                reply(true, newSession())
+            } else {
+                reply(false, nil)
+            }
+            return
+        }
         // Busy, or already asked: no.
         guard link == .searching, invitation == nil else {
             reply(false, nil)
             return
         }
-        invitation = Invitation(peer: peer) { reply($0, $0 ? session : nil) }
+        invitation = Invitation(peer: peer) { [weak self] accept in
+            guard let self, accept else { return reply(false, nil) }
+            reply(true, newSession())
+        }
     }
 
-    private func changed(_ peer: MCPeerID, to state: MCSessionState) {
+    private func changed(_ which: MCSession, _ peer: MCPeerID, to state: MCSessionState) {
         switch state {
         case .connected:
-            guard opponent == nil else { return }
+            guard opponent == nil, pending.contains(where: { $0 === which }) else {
+                // A second connection, after one's been kept.
+                if which !== session { which.disconnect() }
+                return
+            }
+            pending.removeAll { $0 === which }
+            pending.forEach { $0.disconnect() }
+            pending = []
+            session = which
             stopLooking()
             nearby = []
             link = .connected(peer)
             onConnect?(peer)
         case .notConnected:
-            if opponent == peer {
+            if which === session {
+                guard opponent == peer else { return }
+                session = nil
                 link = .idle
                 onDisconnect?(peer)
-            } else if case let .inviting(invitee) = link, invitee == peer {
-                problem = "\(peer.displayName) didn't join."
-                link = .searching
+            } else if pending.contains(where: { $0 === which }) {
+                pending.removeAll { $0 === which }
+                // Turned down, or timed out, with nothing else under way.
+                if pending.isEmpty, case let .inviting(invitee) = link, invitee == peer {
+                    problem = "\(peer.displayName) didn't join."
+                    link = .searching
+                }
             }
         case .connecting:
             break
@@ -205,7 +277,7 @@ final class MatchSession: NSObject {
 
 extension MatchSession: MCSessionDelegate {
     nonisolated func session(_ session: MCSession, peer peerID: MCPeerID, didChange state: MCSessionState) {
-        Task { @MainActor in self.changed(peerID, to: state) }
+        Task { @MainActor in self.changed(session, peerID, to: state) }
     }
 
     nonisolated func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
@@ -220,7 +292,7 @@ extension MatchSession: MCSessionDelegate {
 extension MatchSession: MCNearbyServiceAdvertiserDelegate {
     nonisolated func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID,
                                 withContext context: Data?, invitationHandler: @escaping (Bool, MCSession?) -> Void) {
-        Task { @MainActor in self.invited(by: peerID, reply: invitationHandler) }
+        Task { @MainActor in self.invited(by: peerID, context: context, reply: invitationHandler) }
     }
 
     nonisolated func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didNotStartAdvertisingPeer error: Error) {

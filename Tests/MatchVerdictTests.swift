@@ -97,3 +97,18 @@ final class MatchProgressTests: XCTestCase {
         XCTAssertEqual(MatchProgress.lab(game).fraction, 1.0 / 6)
     }
 }
+
+final class MatchBoardTests: XCTestCase {
+    func testSudokuSendsWhereTheDigitsAreNotWhatTheyAre() throws {
+        var cells = SudokuGame.sample().cells
+        cells[1] = SudokuCell(value: 3, given: false, notes: [], conflict: false)
+        cells[2] = SudokuCell(value: 5, given: false, notes: [], conflict: true)
+        let base = SudokuGame.sample()
+        let game = SudokuGame(id: base.id, puzzle: base.puzzle, technique: nil, uses: [], source: "bank", cells: cells,
+                              elapsed: 0, hints: 0, solved: false, canUndo: true, canRedo: false, remaining: base.remaining)
+        guard case let .sudoku(marks) = MatchBoard.sudoku(game) else { return XCTFail() }
+        XCTAssertEqual(Array(marks.prefix(4)), [1, 2, 3, 0])
+        let sent = try JSONDecoder().decode(MatchMessage.self, from: JSONEncoder().encode(MatchMessage.board(match: UUID(), board: .sudoku(game))))
+        XCTAssertFalse(String(describing: sent).contains("value"), "no digits")
+    }
+}
