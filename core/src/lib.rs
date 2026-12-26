@@ -1,6 +1,7 @@
 //! Engine for Futz, a collection of time-wasting games.
 //!
 //! - `anagram`: the word list, and puzzles of finding every word in some letters
+//! - `arrows`: Arrows, sliding arrows off the faces of a cube
 //! - `blocks`: Toy Blocks, dropping pieces onto a grid to clear lines
 //! - `bus`: Bus Stop, sending buses to stops for queues of people in their colours
 //! - `hexes`: Hexes, moving stacks of hexagonal tiles till ten of a colour fly away
@@ -12,6 +13,7 @@
 
 pub mod anagram;
 pub mod api;
+pub mod arrows;
 pub mod blocks;
 pub mod bus;
 pub mod db;

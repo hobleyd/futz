@@ -497,3 +497,36 @@ fn an_anagram_match_shares_the_words_out() {
     assert_eq!(done["completed"], true);
     assert_eq!(done["grid_found"], done["grid_total"]);
 }
+
+#[test]
+fn a_cube_of_arrows_through_the_api() {
+    let core = core();
+    assert!(call(&core, "arrows.current", json!({})).is_null());
+    assert!(core.call("arrows.new", &json!({ "level": "nope" })).is_err());
+    assert!(core.call("arrows.tap", &json!({ "arrow": 0 })).is_err(), "nothing in progress");
+    let dealt = call(&core, "arrows.new", json!({ "level": "doodler" }));
+    assert_eq!(dealt["arrows"].as_array().unwrap().len(), dealt["total"].as_u64().unwrap() as usize);
+
+    // Tapping them in turn, over and over, clears it, with a miss for each hit.
+    let mut game = dealt.clone();
+    let mut misses = 0;
+    while game["solved"] == false {
+        for arrow in game["arrows"].as_array().unwrap().clone() {
+            let out = call(&core, "arrows.tap", json!({ "arrow": arrow["id"] }));
+            misses += u32::from(!out["slide"]["hit"].is_null());
+            game = out["game"].clone();
+        }
+        assert_eq!(game["misses"], misses);
+    }
+    assert!(misses > 0);
+    assert!(call(&core, "arrows.current", json!({})).is_null(), "a cleared cube's save is cleared");
+    let first = call(&core, "arrows.catalog", json!({}))["levels"][0].clone();
+    assert_eq!((&first["cleared"], &first["clean"], &first["fewest_misses"]), (&json!(1), &json!(0), &json!(misses)));
+
+    // Restarting puts them all back.
+    let dealt = call(&core, "arrows.new", json!({ "level": "tracer" }));
+    for arrow in dealt["arrows"].as_array().unwrap() {
+        call(&core, "arrows.tap", json!({ "arrow": arrow["id"] }));
+    }
+    assert_eq!(call(&core, "arrows.restart", json!({})), dealt);
+}

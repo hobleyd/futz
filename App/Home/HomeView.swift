@@ -24,6 +24,8 @@ enum Route: Hashable {
     case hexesGame
     case bus
     case busGame
+    case arrows
+    case arrowsGame
     /// Head to head: finding another phone, and picking a game.
     case match
     case matchGame
@@ -48,6 +50,7 @@ struct HomeView: View {
     let blocks: BlocksStore
     let hexes: HexesStore
     let bus: BusStore
+    let arrows: ArrowsStore
     let match: MatchCoordinator
 
     /// Alphabetical, so a new game can be added anywhere in the list.
@@ -70,6 +73,9 @@ struct HomeView: View {
         GameEntry(id: .bus, name: "Bus Stop",
                   blurb: "Two queues, three stops, and people who'll only board a bus that matches their outfit.",
                   systemImage: "bus.fill", tint: Color(red: 0.84, green: 0.14, blue: 0.16)),
+        GameEntry(id: .arrows, name: "Arrows",
+                  blurb: "A cube covered in arrows. Tap them off it one by one, but look where they're pointing first.",
+                  systemImage: "cube.fill", tint: Color(red: 0.13, green: 0.33, blue: 0.63)),
     ].sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
     private func inProgress(_ route: Route) -> Bool {
@@ -80,6 +86,7 @@ struct HomeView: View {
         case .blocks: blocks.inProgress != nil
         case .hexes: hexes.inProgress != nil
         case .bus: bus.inProgress != nil
+        case .arrows: arrows.inProgress != nil
         default: false
         }
     }
@@ -156,6 +163,10 @@ struct HomeView: View {
                     MatchLobbyView(match: match, navigator: navigator)
                 case .matchGame:
                     MatchGameView(match: match, navigator: navigator)
+                case .arrows:
+                    ArrowsHomeView(store: arrows, navigator: navigator)
+                case .arrowsGame:
+                    ArrowsGameView(store: arrows)
                 }
             }
             // Out of head to head: stop looking for phones, and drop the match.
@@ -172,7 +183,8 @@ struct HomeView: View {
                 async let b: Void = blocks.load()
                 async let h: Void = hexes.load()
                 async let u: Void = bus.load()
-                _ = await (s, a, l, b, h, u)
+                async let r: Void = arrows.load()
+                _ = await (s, a, l, b, h, u, r)
                 #if DEBUG
                 await debugLaunch()
                 #endif
@@ -186,13 +198,13 @@ struct HomeView: View {
     }
 
     private var error: String? {
-        let own: [String?] = [sudoku.error, anagram.error, lab.error, blocks.error, hexes.error, bus.error]
+        let own: [String?] = [sudoku.error, anagram.error, lab.error, blocks.error, hexes.error, bus.error, arrows.error]
         let matches: [String?] = [match.sudoku.error, match.anagram.error, match.lab.error, match.blocks.error, match.hexes.error]
         return (own + matches).compactMap { $0 }.first
     }
 
     private func clearErrors() {
-        sudoku.error = nil; anagram.error = nil; lab.error = nil; blocks.error = nil; hexes.error = nil; bus.error = nil
+        sudoku.error = nil; anagram.error = nil; lab.error = nil; blocks.error = nil; hexes.error = nil; bus.error = nil; arrows.error = nil
         match.sudoku.error = nil; match.anagram.error = nil; match.lab.error = nil; match.blocks.error = nil; match.hexes.error = nil
     }
 }
@@ -218,7 +230,9 @@ extension HomeView {
     /// FUTZ_DEBUG_BUS=<start id> starts a game of Bus Stop (=resume carries on
     /// the saved one, =list opens its front page), and FUTZ_DEBUG_BUS_MOVES=<n> then sends that many buses, each
     /// one that suits the front of a queue if there is one (so, in the end,
-    /// a game over).
+    /// a game over). FUTZ_DEBUG_ARROWS=<level id> starts a cube of Arrows
+    /// (=list opens its front page), and FUTZ_DEBUG_ARROWS_TAPS=<n> then taps
+    /// that many arrows, whichever comes first (so with misses among them).
     func debugLaunch() async {
         let env = ProcessInfo.processInfo.environment
         if let arg = env["FUTZ_DEBUG_MATCH"] {
@@ -229,6 +243,19 @@ extension HomeView {
             let started = arg == "resume" ? bus.inProgress != nil : arg == "list" ? false : await bus.start(arg)
             navigator.path = started ? [.bus, .busGame] : [.bus]
             for _ in 0..<(Int(env["FUTZ_DEBUG_BUS_MOVES"] ?? "") ?? 0) {
+        if let level = env["FUTZ_DEBUG_ARROWS"] {
+            let started = level != "list" ? await arrows.start(level: level) : false
+            navigator.path = started ? [.arrows, .arrowsGame] : [.arrows]
+            var last = -1
+            for _ in 0..<(Int(env["FUTZ_DEBUG_ARROWS_TAPS"] ?? "") ?? 0) {
+                // Detached: this task is cancelled once the game's on screen.
+                await Task.detached { try? await Task.sleep(for: .milliseconds(700)) }.value
+                guard let left = arrows.game?.arrows, let next = left.first(where: { $0.id > last }) ?? left.first else { break }
+                last = next.id
+                await arrows.tap(next.id)
+            }
+            return
+        }
                 guard let game = bus.game, !game.over else { break }
                 let fronts = game.queues.compactMap(\.people.first)
                 let heads = game.lanes.compactMap(\.first)

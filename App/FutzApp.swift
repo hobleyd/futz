@@ -9,11 +9,12 @@ struct FutzApp: App {
     @State private var blocks = BlocksStore(service: EngineBlocksService.shared)
     @State private var hexes = HexesStore(service: EngineHexesService.shared)
     @State private var bus = BusStore(service: EngineBusService.shared)
+    @State private var arrows = ArrowsStore(service: EngineArrowsService.shared)
     @State private var match = MatchCoordinator(engine: MatchCoordinator.matchEngine())
 
     var body: some Scene {
         WindowGroup {
-            HomeView(navigator: navigator, sudoku: sudoku, anagram: anagram, lab: lab, blocks: blocks, hexes: hexes, bus: bus, match: match)
+            HomeView(navigator: navigator, sudoku: sudoku, anagram: anagram, lab: lab, blocks: blocks, hexes: hexes, bus: bus, arrows: arrows, match: match)
         }
     }
 }

@@ -1,6 +1,6 @@
 # Futz
 
-An iPhone and iPad app of the time-wasting games I like to play, done better: Sudoku, Anagrams, Mad Lab, Toy Blocks, Hexes and Bus Stop.
+An iPhone and iPad app of the time-wasting games I like to play, done better: Sudoku, Anagrams, Mad Lab, Toy Blocks, Hexes, Bus Stop and Arrows.
 
 ## Sudoku
 
@@ -152,6 +152,22 @@ An iPhone and iPad app of the time-wasting games I like to play, done better: Su
 - **Each colour has a symbol**, on the bus and on the coat, so they can be told apart without
   telling colours apart. It isn't in Head to Head.
 
+## Arrows
+
+- **A cube with every side covered in arrows.** Tap one and it slides along its side the way its
+  head points, its body following round the bends. When the head hits the edge of that side, the
+  arrow's gone. Clear all six sides.
+- **If it hits another arrow, that's a miss.** Both flash red, the phone buzzes, and the arrow goes
+  back where it was. Misses are counted, but don't end the game.
+- **Turn the cube** by dragging it (a flick keeps it going), or tap one of the letters below to turn
+  to that side. Each letter shows how many arrows are left there.
+- **Five levels**, from Doodler (4 × 4 squares a side, about 35 arrows) to Architect (8 × 8, about
+  75 arrows, up to nine or so squares long). Only one or two arrows a side can go at first.
+- **You can't get stuck.** Every side is dealt so it can be cleared, and an arrow going only ever
+  makes space, so there's always one that can go.
+- Each level counts the cubes you've cleared, how many without a miss, and your fewest misses. It
+  isn't in Head to Head.
+
 ## Head to Head
 
 - **Play someone nearby.** Both open Head to Head (under the games) and each phone lists the
@@ -212,6 +228,9 @@ An iPhone and iPad app of the time-wasting games I like to play, done better: Su
         yard.rs         the queues, the depot and the stops; who boards what
         deal.rs         how hard each level is, dealing one, a solver
         game.rs         a game in play, level after level
+      arrows/
+        face.rs         arrows on one side, what's in the way, covering a side
+        game.rs         a cube in play: taps, misses, restart
       db.rs             SQLite: game in progress, results, puzzles dealt
       api/              what the app can call, one module per game
       ffi.rs            the C function Swift calls
@@ -228,6 +247,7 @@ An iPhone and iPad app of the time-wasting games I like to play, done better: Su
       Games/Blocks/     Toy Blocks: service, store, views, the wooden blocks
       Games/Hexes/      Hexes: service, store, views, the gem tiles and the night sky
       Games/Bus/        Bus Stop: service, store, views, the buses and how they drive, the people
+      Games/Arrows/     Arrows: service, store, views, the cube (geometry, turning, drawing)
       Match/            Head to Head: finding phones (Network framework), the
                         messages, who won, the lobby and the match bar
     Tests/              XCTest: the store against a fake, the real engine's contract

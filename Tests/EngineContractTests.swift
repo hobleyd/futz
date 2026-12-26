@@ -255,6 +255,35 @@ final class EngineContractTests: XCTestCase {
         XCTAssertFalse(catalog.inProgress)
     }
 
+    func testACubeOfArrows() async throws {
+        let arrows = EngineArrowsService(engine: Engine(dataDir: dir))
+        let none = try await arrows.current()
+        XCTAssertNil(none)
+        let dealt = try await arrows.newGame(level: "doodler")
+        XCTAssertEqual(dealt.arrows.count, dealt.total)
+        XCTAssertEqual(Set(dealt.arrows.map(\.face)), Set(0..<6))
+
+        var game = dealt
+        while !game.solved {
+            for arrow in game.arrows {
+                let out = try await arrows.tap(arrow: arrow.id)
+                XCTAssertEqual(out.slide.arrow, arrow.id)
+                XCTAssertEqual(out.game.arrows.contains(arrow), out.slide.hit != nil)
+                XCTAssertEqual(out.game.taps, game.taps + 1)
+                game = out.game
+            }
+        }
+        let catalog = try await arrows.catalog()
+        XCTAssertEqual(catalog.levels.count, 5)
+        XCTAssertEqual(catalog.levels[0].cleared, 1)
+        XCTAssertEqual(catalog.levels[0].fewestMisses, game.misses)
+
+        let next = try await arrows.newGame(level: "architect")
+        _ = try await arrows.tap(arrow: next.arrows[0].id)
+        let again = try await arrows.restart()
+        XCTAssertEqual(again, next)
+    }
+
     func testABoardOfHexes() async throws {
         let hexes = EngineHexesService(engine: Engine(dataDir: dir))
         let catalog = try await hexes.catalog()
