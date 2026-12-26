@@ -22,6 +22,8 @@ enum Route: Hashable {
     case blocksGame
     case hexes
     case hexesGame
+    case bus
+    case busGame
     /// Head to head: finding another phone, and picking a game.
     case match
     case matchGame
@@ -45,6 +47,7 @@ struct HomeView: View {
     let lab: LabStore
     let blocks: BlocksStore
     let hexes: HexesStore
+    let bus: BusStore
     let match: MatchCoordinator
 
     /// Alphabetical, so a new game can be added anywhere in the list.
@@ -64,6 +67,9 @@ struct HomeView: View {
         GameEntry(id: .hexes, name: "Hexes",
                   blurb: "Move stacks of jewel-bright tiles round a honeycomb. Ten of a colour and they fly off into the night.",
                   systemImage: "hexagon.fill", tint: Color(red: 0.40, green: 0.22, blue: 0.68)),
+        GameEntry(id: .bus, name: "Bus Stop",
+                  blurb: "Two queues, three stops, and people who'll only board a bus that matches their outfit.",
+                  systemImage: "bus.fill", tint: Color(red: 0.84, green: 0.14, blue: 0.16)),
     ].sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
     private func inProgress(_ route: Route) -> Bool {
@@ -73,6 +79,7 @@ struct HomeView: View {
         case .lab: lab.inProgress != nil
         case .blocks: blocks.inProgress != nil
         case .hexes: hexes.inProgress != nil
+        case .bus: bus.inProgress != nil
         default: false
         }
     }
@@ -137,6 +144,10 @@ struct HomeView: View {
                     HexesHomeView(store: hexes, navigator: navigator)
                 case .hexesGame:
                     HexesGameView(store: hexes)
+                case .bus:
+                    BusHomeView(store: bus, navigator: navigator)
+                case .busGame:
+                    BusGameView(store: bus)
                 case .match:
                     MatchLobbyView(match: match, navigator: navigator)
                 case .matchGame:
@@ -156,7 +167,8 @@ struct HomeView: View {
                 async let l: Void = lab.load()
                 async let b: Void = blocks.load()
                 async let h: Void = hexes.load()
-                _ = await (s, a, l, b, h)
+                async let u: Void = bus.load()
+                _ = await (s, a, l, b, h, u)
                 #if DEBUG
                 await debugLaunch()
                 #endif
@@ -170,12 +182,13 @@ struct HomeView: View {
     }
 
     private var error: String? {
-        sudoku.error ?? anagram.error ?? lab.error ?? blocks.error ?? hexes.error
-            ?? match.sudoku.error ?? match.anagram.error ?? match.lab.error ?? match.blocks.error ?? match.hexes.error
+        let own: [String?] = [sudoku.error, anagram.error, lab.error, blocks.error, hexes.error, bus.error]
+        let matches: [String?] = [match.sudoku.error, match.anagram.error, match.lab.error, match.blocks.error, match.hexes.error]
+        return (own + matches).compactMap { $0 }.first
     }
 
     private func clearErrors() {
-        sudoku.error = nil; anagram.error = nil; lab.error = nil; blocks.error = nil; hexes.error = nil
+        sudoku.error = nil; anagram.error = nil; lab.error = nil; blocks.error = nil; hexes.error = nil; bus.error = nil
         match.sudoku.error = nil; match.anagram.error = nil; match.lab.error = nil; match.blocks.error = nil; match.hexes.error = nil
     }
 }
@@ -198,10 +211,27 @@ extension HomeView {
     /// starts a board of Hexes (=list opens its front page), and
     /// FUTZ_DEBUG_HEXES_MOVES=<n> then makes that many moves, each where the
     /// most piles on; FUTZ_DEBUG_HEXES_PICK=1 then picks up a stack.
+    /// FUTZ_DEBUG_BUS=new starts a game of Bus Stop (=resume carries on
+    /// the saved one, =list opens its front page), and FUTZ_DEBUG_BUS_MOVES=<n> then sends that many buses, each
+    /// one that suits the front of a queue if there is one (so, in the end,
+    /// a game over).
     func debugLaunch() async {
         let env = ProcessInfo.processInfo.environment
         if let arg = env["FUTZ_DEBUG_MATCH"] {
             await debugMatch(arg, env: env)
+            return
+        }
+        if let arg = env["FUTZ_DEBUG_BUS"] {
+            let started = arg == "new" ? await bus.start() : arg == "resume" && bus.inProgress != nil
+            navigator.path = started ? [.bus, .busGame] : [.bus]
+            for _ in 0..<(Int(env["FUTZ_DEBUG_BUS_MOVES"] ?? "") ?? 0) {
+                guard let game = bus.game, !game.over else { break }
+                let fronts = game.queues.compactMap(\.people.first)
+                let heads = game.lanes.compactMap(\.first)
+                guard let next = heads.first(where: { fronts.contains($0.colour) }) ?? heads.first else { break }
+                await bus.send(next.id)
+                await bus.settled()
+            }
             return
         }
         if let level = env["FUTZ_DEBUG_HEXES"] {

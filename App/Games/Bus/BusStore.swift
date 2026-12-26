@@ -1,0 +1,162 @@
+import Foundation
+import Observation
+
+/// Bus Stop's screens' state: the front page, the game as the engine has it,
+/// and the scene on screen, which plays through what each bus sent did. You
+/// can send another bus before the last has finished loading: its steps
+/// queue up behind.
+@MainActor
+@Observable
+final class BusStore {
+    let service: BusService
+
+    private(set) var catalog: BusCatalog?
+    /// The game as it stands, which the scene may still be catching up with.
+    private(set) var game: BusGame?
+    private(set) var scene: BusScene?
+    /// The furthest level reached, counting this game once it's over.
+    private(set) var best: Int?
+    /// The level just finished, while the scene pauses on it.
+    private(set) var cleared: Int?
+    /// The game's over, and the scene's shown why.
+    private(set) var ended = false
+    private(set) var newBest = false
+    /// The last bus tapped that couldn't go.
+    private(set) var refused: Refusal?
+    var error: String?
+    private(set) var busy = false
+
+    struct Refusal: Equatable {
+        let bus: Int
+        let id = UUID()
+    }
+
+    private enum Beat {
+        case step(BusStep)
+        case cleared(next: BusGame)
+        case ended
+    }
+
+    private var script: [Beat] = []
+    private var playing: Task<Void, Never>?
+    /// Slows (or, at 0, skips) the pauses between steps.
+    private let pace: Double
+
+    init(service: BusService, pace: Double = 1) {
+        self.service = service
+        self.pace = pace
+    }
+
+    // MARK: Loading
+
+    func load() async {
+        do {
+            let catalog = try await service.catalog()
+            self.catalog = catalog
+            best = catalog.best
+            let current = try await service.current()
+            // A finished game's save is gone, but its last scene may be on screen.
+            if game?.id != current?.id, game?.over != true || current != nil { setGame(current) }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// The game in progress, if there's one that isn't over.
+    var inProgress: BusGame? {
+        guard let game, !game.over else { return nil }
+        return game
+    }
+
+    @discardableResult
+    func start() async -> Bool {
+        busy = true
+        defer { busy = false }
+        do {
+            setGame(try await service.newGame())
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
+    private func setGame(_ new: BusGame?) {
+        playing?.cancel()
+        playing = nil
+        script = []
+        game = new
+        scene = new.map(BusScene.init)
+        cleared = nil
+        ended = false
+        newBest = false
+        refused = nil
+    }
+
+    // MARK: Play
+
+    /// Sends a bus to a stop, if it's at the front of its lane and there's a
+    /// stop free.
+    func send(_ bus: Int) async {
+        // Still showing the end of the last level: these buses have all gone.
+        guard let game, !game.over, scene?.level == game.level else { return }
+        do {
+            let out = try await service.send(bus: bus)
+            guard self.game?.id == game.id else { return }
+            guard !out.steps.isEmpty else {
+                refused = Refusal(bus: bus)
+                return
+            }
+            self.game = out.game
+            var beats = out.steps.map(Beat.step)
+            if out.cleared { beats.append(.cleared(next: out.game)) }
+            if out.game.over {
+                beats.append(.ended)
+                newBest = out.game.level > (best ?? 0)
+                best = out.best
+                catalog = try? await service.catalog()
+            }
+            play(beats)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func play(_ beats: [Beat]) {
+        script += beats
+        guard playing == nil else { return }
+        playing = Task {
+            while !script.isEmpty {
+                switch script.removeFirst() {
+                case let .step(step):
+                    scene?.apply(step)
+                    await pause(step.kind == .sent ? 420 : step.kind == .boarded ? 150 : 260)
+                case let .cleared(next):
+                    cleared = scene?.level
+                    await pause(1500)
+                    // Cancelled: another game's been started meanwhile.
+                    if Task.isCancelled { return }
+                    cleared = nil
+                    scene = BusScene(next)
+                    await pause(300)
+                case .ended:
+                    await pause(500)
+                    if Task.isCancelled { return }
+                    ended = true
+                }
+                if Task.isCancelled { return }
+            }
+            playing = nil
+        }
+    }
+
+    private func pause(_ ms: Double) async {
+        guard pace > 0 else { return }
+        try? await Task.sleep(for: .milliseconds(ms * pace))
+    }
+
+    /// Waits for the scene to catch up with the game.
+    func settled() async {
+        await playing?.value
+    }
+}

@@ -1,6 +1,6 @@
 # Futz
 
-An iPhone app of the time-wasting games I like to play, done better: Sudoku, Anagrams, Mad Lab, Toy Blocks and Hexes.
+An iPhone app of the time-wasting games I like to play, done better: Sudoku, Anagrams, Mad Lab, Toy Blocks, Hexes and Bus Stop.
 
 ## Sudoku
 
@@ -130,6 +130,23 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
 - Each level counts the games played and the boards cleared, with your best score and the fewest
   moves you've cleared one in. An undo counts as a move, and so does the move it takes back.
 
+## Bus Stop
+
+- **Two queues, and a depot of buses.** Everyone's dressed in one colour, and only boards a bus
+  of that colour, from the front of their queue. Tap a bus to send it to one of the three stops;
+  only the front bus in each lane of the depot can go.
+- **A bus leaves when its four seats are full**, which frees the stop. If two buses of a colour
+  are waiting, the fuller one fills first.
+- **When every bus has left, the next level starts.** Level 1 has 4 buses in 3 colours; there's
+  a bus more each level up to 20, and a colour more every other level up to 8.
+- **It's over when every stop has a bus and none matches either person at the front.**
+- **Every level can be finished.** Futz makes each one by working out a way through, then checks
+  it with a search. Sending whichever bus suits the front of a queue finishes nearly every level
+  1, about half of level 8 and a fifth of level 17: look further back, and at what's parked
+  behind.
+- **Each colour has a symbol**, on the bus and on the coat, so they can be told apart without
+  telling colours apart. Futz keeps the furthest level you've reached. It isn't in Head to Head.
+
 ## Head to Head
 
 - **Play someone nearby.** Both open Head to Head (under the games) and each phone lists the
@@ -186,6 +203,10 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
       hexes/
         board.rs        the honeycomb, the rule of a move, the board settling, dealing a board
         game.rs         a board in play: moves, undo, restart, the score
+      bus/
+        yard.rs         the queues, the depot and the stops; who boards what
+        deal.rs         how hard each level is, dealing one, a solver
+        game.rs         a game in play, level after level
       db.rs             SQLite: game in progress, results, puzzles dealt
       api/              what the app can call, one module per game
       ffi.rs            the C function Swift calls
@@ -201,6 +222,7 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
       Games/Lab/        Mad Lab: service, store, views, the flask and the reagents
       Games/Blocks/     Toy Blocks: service, store, views, the wooden blocks
       Games/Hexes/      Hexes: service, store, views, the gem tiles and the night sky
+      Games/Bus/        Bus Stop: service, store, views, the buses and the people
       Match/            Head to Head: finding phones (Network framework), the
                         messages, who won, the lobby and the match bar
     Tests/              XCTest: the store against a fake, the real engine's contract

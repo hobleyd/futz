@@ -219,6 +219,38 @@ final class EngineContractTests: XCTestCase {
         XCTAssertEqual(current?.id, game.id)
     }
 
+    func testAGameOfBusStop() async throws {
+        let bus = EngineBusService(engine: Engine(dataDir: dir))
+        let none = try await bus.current()
+        XCTAssertNil(none)
+        var game = try await bus.newGame()
+        XCTAssertEqual(game.level, 1)
+        XCTAssertEqual(game.queues.count, 2)
+        XCTAssertEqual(game.stops.count, 3)
+        XCTAssertEqual(game.queues.map(\.people.count).reduce(0, +), game.lanes.joined().count * game.seats)
+
+        // Played to the end, the scene the steps make is always the engine's.
+        while !game.over {
+            var scene = BusScene(game)
+            let head = try XCTUnwrap(game.lanes.compactMap(\.first).first)
+            let out = try await bus.send(bus: head.id)
+            XCTAssertEqual(out.steps.first?.kind, .sent)
+            out.steps.forEach { scene.apply($0) }
+            if out.cleared {
+                XCTAssertEqual(scene.busesLeft, 0)
+                XCTAssertEqual(out.game.level, game.level + 1)
+            } else {
+                let after = BusScene(out.game)
+                XCTAssertEqual(scene.buses.filter { $0.place != .gone }, after.buses)
+                XCTAssertEqual((0..<2).map(scene.waiting), (0..<2).map(after.waiting))
+            }
+            XCTAssertEqual(scene.carried, out.game.carried)
+            game = out.game
+        }
+        let catalog = try await bus.catalog()
+        XCTAssertEqual(catalog, BusCatalog(played: 1, best: game.level, inProgress: false))
+    }
+
     func testABoardOfHexes() async throws {
         let hexes = EngineHexesService(engine: Engine(dataDir: dir))
         let catalog = try await hexes.catalog()

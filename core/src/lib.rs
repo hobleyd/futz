@@ -2,6 +2,7 @@
 //!
 //! - `anagram`: the word list, and puzzles of finding every word in some letters
 //! - `blocks`: Toy Blocks, dropping pieces onto a grid to clear lines
+//! - `bus`: Bus Stop, sending buses to stops for queues of people in their colours
 //! - `hexes`: Hexes, moving stacks of hexagonal tiles till ten of a colour fly away
 //! - `lab`: Mad Lab, sorting reagents into flasks by pouring
 //! - `sudoku`: the board, a brute-force solver, the human solving techniques,
@@ -12,6 +13,7 @@
 pub mod anagram;
 pub mod api;
 pub mod blocks;
+pub mod bus;
 pub mod db;
 pub mod error;
 pub mod ffi;

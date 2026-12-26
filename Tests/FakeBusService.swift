@@ -1,0 +1,41 @@
+import Foundation
+@testable import Futz
+
+/// A `BusService` that answers each send with the next of the results it was
+/// given, and refuses once they run out.
+final class FakeBusService: BusService, @unchecked Sendable {
+    private let lock = NSLock()
+    private var results: [BusSendResult]
+    private(set) var sent: [Int] = []
+    var fail = false
+
+    init(_ results: [BusSendResult] = []) {
+        self.results = results
+    }
+
+    /// One red bus in the depot, and four people in red, two in each queue.
+    static func game(id: String = "bus1", level: Int = 1, over: Bool = false) -> BusGame {
+        BusGame(id: id, level: level, seats: 4, queues: [BusQueue(people: [0, 0], gone: 0), BusQueue(people: [0, 0], gone: 0)],
+                lanes: [[BusVehicle(id: 0, colour: 0, aboard: 0)]], stops: [nil, nil, nil], carried: (level - 1) * 4, over: over)
+    }
+
+    /// That bus sent, filled and gone.
+    static let steps = [BusStep(kind: .sent, bus: 0, stop: 0)]
+        + [0, 1, 0, 1].map { BusStep(kind: .boarded, bus: 0, stop: 0, queue: $0) }
+        + [BusStep(kind: .left, bus: 0, stop: 0)]
+
+    func catalog() async throws -> BusCatalog { BusCatalog(played: 1, best: 1, inProgress: true) }
+    func current() async throws -> BusGame? { Self.game() }
+
+    func newGame() async throws -> BusGame {
+        if fail { throw EngineError(code: nil, message: "no buses today") }
+        return Self.game(id: "bus2")
+    }
+
+    func send(bus: Int) async throws -> BusSendResult {
+        lock.withLock {
+            sent.append(bus)
+            return results.isEmpty ? BusSendResult(steps: [], cleared: false, game: Self.game(), best: 1) : results.removeFirst()
+        }
+    }
+}
