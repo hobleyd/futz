@@ -133,7 +133,8 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
 ## Head to Head
 
 - **Play someone nearby.** Both open Head to Head (under the games) and each phone lists the
-  others nearby, on the same Wi-Fi or close by over Bluetooth. Invite one; whoever invites
+  others nearby, on the same Wi-Fi or directly from phone to phone (Wi-Fi has to be
+  on, but needn't be joined to a network; iOS can't do this over Bluetooth). Invite one; whoever invites
   picks the games. The other side gets the same puzzle at the same moment: both phones deal
   from the host's seed.
 - **Sudoku, Mad Lab and Hexes race.** The same puzzle, rack or board; first to finish wins
@@ -197,7 +198,7 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
       Games/Lab/        Mad Lab: service, store, views, the flask and the reagents
       Games/Blocks/     Toy Blocks: service, store, views, the wooden blocks
       Games/Hexes/      Hexes: service, store, views, the gem tiles and the night sky
-      Match/            Head to Head: finding phones (MultipeerConnectivity), the
+      Match/            Head to Head: finding phones (Network framework), the
                         messages, who won, the lobby and the match bar
     Tests/              XCTest: the store against a fake, the real engine's contract
     tools/              icon, install-to-iPhone, simulator

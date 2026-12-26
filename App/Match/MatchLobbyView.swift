@@ -1,4 +1,3 @@
-import MultipeerConnectivity
 import SwiftUI
 
 /// Head to head: find another phone nearby with this screen open, invite it
@@ -117,7 +116,7 @@ struct MatchLobbyView: View {
                 .workshopCard()
             } else {
                 ForEach(session.nearby, id: \.self) { peer in
-                    PeerRow(name: peer.displayName, inviting: session.link == .inviting(peer),
+                    PeerRow(name: peer.displayName, status: status(of: peer),
                             busy: session.link != .searching) {
                         session.invite(peer)
                     }
@@ -128,13 +127,21 @@ struct MatchLobbyView: View {
                     .font(.footnote)
                     .foregroundStyle(Workshop.flame)
             }
-            Text("Phones find each other on the same Wi-Fi, or close by over Bluetooth. The first time, iPhone asks to let Futz find devices on your local network.")
+            Text("Phones find each other on the same Wi-Fi, or directly when they're close by. Keep Wi-Fi on for both, even away from a network. The first time, iPhone asks to let Futz find devices on your local network.")
                 .font(.caption)
                 .foregroundStyle(Workshop.smoke)
         }
     }
 
-    private func opponentCard(_ peer: MCPeerID) -> some View {
+    private func status(of peer: MatchPeer) -> String? {
+        switch session.link {
+        case .connecting(peer): "Connecting…"
+        case .inviting(peer): "Asking…"
+        default: nil
+        }
+    }
+
+    private func opponentCard(_ peer: MatchPeer) -> some View {
         HStack(spacing: 14) {
             Image(systemName: "person.crop.circle.fill")
                 .font(.system(size: 36))
@@ -174,7 +181,8 @@ struct MatchLobbyView: View {
 /// A phone found nearby, to invite.
 private struct PeerRow: View {
     let name: String
-    let inviting: Bool
+    /// How an invitation to or from it is going.
+    let status: String?
     let busy: Bool
     var onInvite: () -> Void
 
@@ -187,10 +195,10 @@ private struct PeerRow: View {
                 .font(Workshop.didot(19, bold: true))
                 .foregroundStyle(Workshop.ash)
             Spacer()
-            if inviting {
+            if let status {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small).tint(Workshop.brass)
-                    Text("Asking…").font(.subheadline).foregroundStyle(Workshop.smoke)
+                    Text(status).font(.subheadline).foregroundStyle(Workshop.smoke)
                 }
             } else {
                 Button("Invite", action: onInvite)

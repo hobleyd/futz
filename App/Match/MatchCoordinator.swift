@@ -1,5 +1,4 @@
 import Foundation
-import MultipeerConnectivity
 import Observation
 
 /// A match against another phone: who it's against, the game the host
