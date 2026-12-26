@@ -35,6 +35,7 @@ struct RuleView: View {
             }
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
+            .comfortableWidth(620)
         }
         .navigationTitle(rule.name)
         .navigationBarTitleDisplayMode(.inline)

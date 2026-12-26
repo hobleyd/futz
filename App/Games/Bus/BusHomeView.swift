@@ -40,6 +40,7 @@ struct BusHomeView: View {
                 rules
             }
             .padding()
+            .comfortableWidth()
         }
         .foregroundStyle(Street.ink)
         .streetScreen(title: "Bus Stop")

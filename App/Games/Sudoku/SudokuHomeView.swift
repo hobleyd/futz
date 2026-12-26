@@ -8,6 +8,10 @@ struct SudokuHomeView: View {
     @State private var pendingRule: SudokuCatalog.Rule?
 
     var body: some View {
+        RoomReader { room in list(room) }
+    }
+
+    private func list(_ room: Room) -> some View {
         List {
             Section {
                 VStack(spacing: 4) {
@@ -80,6 +84,8 @@ struct SudokuHomeView: View {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
+        // The same column as the other games' front pages.
+        .contentMargins(.horizontal, room.size.width > 720 ? (room.size.width - 680) / 2 : nil, for: .scrollContent)
         .navigationTitle("Sudoku")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

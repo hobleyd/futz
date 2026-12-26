@@ -53,6 +53,7 @@ struct LabHomeView: View {
                     }
                 }
                 .padding()
+                .comfortableWidth()
             }
         }
         .environment(\.colorScheme, .dark)

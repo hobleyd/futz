@@ -90,11 +90,14 @@ struct HomeView: View {
                 VStack(spacing: 14) {
                     WorkshopHeader()
                         .padding(.bottom, 10)
-                    ForEach(games) { game in
-                        NavigationLink(value: game.id) {
-                            GameCard(entry: game, badge: inProgress(game.id) ? "Unfinished business" : nil)
+                    // One column on a phone, two or three on an iPad.
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 330), spacing: 14)], spacing: 14) {
+                        ForEach(games) { game in
+                            NavigationLink(value: game.id) {
+                                GameCard(entry: game, badge: inProgress(game.id) ? "Unfinished business" : nil)
+                            }
+                            .buttonStyle(WorkshopPress())
                         }
-                        .buttonStyle(WorkshopPress())
                     }
                     NavigationLink(value: Route.match) {
                         GameCard(entry: GameEntry(id: .match, name: "Head to Head",
@@ -110,6 +113,7 @@ struct HomeView: View {
                         .padding(.top, 10)
                 }
                 .padding()
+                .comfortableWidth(1120)
             }
             .scrollContentBackground(.hidden)
             .background { WorkshopBackground() }
@@ -440,6 +444,7 @@ private struct GameCard: View {
             Image(systemName: "chevron.right").foregroundStyle(Workshop.brass.opacity(0.7))
         }
         .padding()
+        .frame(maxHeight: .infinity)
         .background {
             RoundedRectangle(cornerRadius: 18)
                 .fill(LinearGradient(colors: [Workshop.char.opacity(0.92), Workshop.soot.opacity(0.92)],

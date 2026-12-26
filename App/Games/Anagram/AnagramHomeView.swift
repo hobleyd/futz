@@ -68,6 +68,7 @@ struct AnagramHomeView: View {
                 }
             }
             .padding()
+            .comfortableWidth()
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { store.gridLimits = AnagramGameView.gridLimits(for: $0) }
         .libraryScreen()

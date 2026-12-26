@@ -57,20 +57,36 @@ struct BlocksGameView: View {
 
     private func content(_ game: BlocksGame) -> some View {
         ZStack {
-            VStack(spacing: 16) {
-                scores(game)
-                board(game)
-                    .padding(.horizontal, 12)
-                Spacer(minLength: 0)
-                hand(game)
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 12)
+            RoomReader { room in
+                if room.wide {
+                    HStack(spacing: 20) {
+                        board(game)
+                        VStack(spacing: 16) {
+                            scores(game)
+                            hand(game, room)
+                        }
+                        .frame(width: 280)
+                    }
+                    .padding(16)
+                } else {
+                    VStack(spacing: 16) {
+                        scores(game)
+                        board(game)
+                            .padding(.horizontal, 12)
+                        Spacer(minLength: 0)
+                        hand(game, room)
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 12)
+                            .comfortableWidth(720)
+                    }
+                }
             }
             floatingPiece(game)
             if game.over {
                 GameOverCard(score: game.score, best: inMatch ? nil : store.best, newBest: store.newBest && !inMatch, lines: game.lines,
                              actions: !inMatch,
                              onAgain: { Task { await store.start() } }, onDone: { dismiss() })
+                    .frame(maxWidth: 420)
                     .padding(28)
                     .transition(.scale(scale: 0.9).combined(with: .opacity))
             }
@@ -175,10 +191,13 @@ struct BlocksGameView: View {
 
     // MARK: Hand
 
-    private func hand(_ game: BlocksGame) -> some View {
+    /// The pieces: in a row, or down the side on a wide screen.
+    private func hand(_ game: BlocksGame, _ room: Room) -> some View {
         // Small enough that a line of five fits its slot either way round.
-        let small = min(22, max(12, (boardFrame.width / CGFloat(game.size)) * 0.48))
-        return HStack(spacing: 10) {
+        let most: CGFloat = room.wide ? min(32, (room.size.height - 200) / 15 - 4) : room.roomy ? 32 : 22
+        let small = min(most, max(12, (boardFrame.width / CGFloat(game.size)) * 0.48))
+        let layout = room.wide ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
             ForEach(game.hand.indices, id: \.self) { slot in
                 ZStack {
                     RoundedRectangle(cornerRadius: 14).fill(ToyBox.cream.opacity(0.6))

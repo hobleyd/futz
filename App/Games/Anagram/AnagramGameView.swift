@@ -60,20 +60,51 @@ struct AnagramGameView: View {
     }
 
     // The space each part takes, for working out how big a crossword fits.
-    private static let wheelHeight: CGFloat = 270
     private static let traceHeight: CGFloat = 44
     private static let shelfBarHeight: CGFloat = 52
-    private static let smallestCell: CGFloat = 25
+    /// How wide the wheel's side of a wide screen is.
+    private static let wheelSide: CGFloat = 400
+
+    private static func wheelHeight(_ room: Room) -> CGFloat { room.roomy ? 370 : 270 }
 
     /// How big a crossword fits on a page `size` (the screen less its bars)
-    /// with room for the off-the-shelf bar and the wheel.
+    /// with room for the off-the-shelf bar and the wheel. On an iPad, one that
+    /// fits either way up, in squares as big as the space deserves.
     static func gridLimits(for size: CGSize) -> GridLimits {
-        let width = size.width - 20 - 12
-        let height = size.height - wheelHeight - 8 - traceHeight - shelfBarHeight - 8 - 4 - 12 - 8
-        return GridLimits(cols: max(8, Int(width / smallestCell)), rows: max(4, Int(height / smallestCell)))
+        let room = Room(size: size)
+        guard room.roomy else { return fitting(room, cell: 25) }
+        let turned = Room(size: CGSize(width: size.height, height: size.width))
+        return fitting(room, cell: 36).shared(with: fitting(turned, cell: 36)).shared(with: GridLimits(cols: 18, rows: 14))
+    }
+
+    private static func fitting(_ room: Room, cell: CGFloat) -> GridLimits {
+        let width = room.size.width - 20 - 12 - (room.wide ? wheelSide : 0)
+        let height = room.size.height - shelfBarHeight - 8 - 4 - 12 - 8 - (room.wide ? 0 : wheelHeight(room) + 8 + traceHeight)
+        return GridLimits(cols: max(8, Int(width / cell)), rows: max(4, Int(height / cell)))
     }
 
     private func content(_ game: AnagramGame) -> some View {
+        RoomReader { room in
+            let layout = room.layout(spacing: 0)
+            layout {
+                page(game, room)
+                    .layoutPriority(room.wide ? 0 : 1)
+                desk(game, room)
+                    .frame(width: room.wide ? Self.wheelSide : nil)
+            }
+            .padding(.bottom, room.wide ? 12 : 0)
+        }
+        .onChange(of: store.feedback?.id) { showWhereWordIs() }
+        .task(id: store.feedback?.id) {
+            guard store.feedback != nil else { return }
+            showFeedback = true
+            try? await Task.sleep(for: .seconds(1.6))
+            showFeedback = false
+        }
+    }
+
+    /// The crossword or the words off the shelf, and the bar that swaps them.
+    private func page(_ game: AnagramGame, _ room: Room) -> some View {
         let extras = game.words.filter { !$0.inGrid }
         let onShelf = showingShelf && !extras.isEmpty
         return VStack(spacing: 0) {
@@ -85,6 +116,7 @@ struct AnagramGameView: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 } else {
                     CrosswordView(grid: game.grid, highlight: store.lastFound, picking: picking && !game.finished,
+                                  largestCell: room.roomy ? 54 : 38,
                                   onDefine: { defining = DefinedWord(word: $0) },
                                   onPick: { row, col in
                                       picking = false
@@ -120,6 +152,13 @@ struct AnagramGameView: View {
             .frame(height: Self.shelfBarHeight)
             .padding(.horizontal, 10)
             .padding(.top, 8)
+        }
+    }
+
+    /// The word being traced and the wheel, or how it went once it's over:
+    /// under the page, or beside it on a wide screen.
+    private func desk(_ game: AnagramGame, _ room: Room) -> some View {
+        VStack(spacing: 0) {
             if game.completed {
                 CompletedCard(game: game, busy: store.busy, opponent: store.opponentName,
                               onNext: { Task { await store.nextPuzzle() } })
@@ -136,19 +175,13 @@ struct AnagramGameView: View {
                             onTrace: { traced = $0 },
                             onWord: { word in Task { await store.guess(word) } },
                             onShuffle: { store.shuffle() })
-                    .frame(maxWidth: 320)
-                    .frame(height: Self.wheelHeight)
+                    .frame(maxWidth: room.roomy ? 420 : 320)
+                    .frame(height: Self.wheelHeight(room))
                     .padding(.horizontal)
                     .padding(.bottom, 8)
             }
         }
-        .onChange(of: store.feedback?.id) { showWhereWordIs() }
-        .task(id: store.feedback?.id) {
-            guard store.feedback != nil else { return }
-            showFeedback = true
-            try? await Task.sleep(for: .seconds(1.6))
-            showFeedback = false
-        }
+        .comfortableWidth(560)
     }
 
     /// A word just found goes where it is: the crossword, or off the shelf,

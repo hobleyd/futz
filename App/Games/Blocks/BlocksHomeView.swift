@@ -54,6 +54,7 @@ struct BlocksHomeView: View {
                 rules
             }
             .padding()
+            .comfortableWidth()
         }
         .foregroundStyle(ToyBox.ink)
         .toyScreen(title: "Toy Blocks")

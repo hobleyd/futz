@@ -29,6 +29,7 @@ struct MatchLobbyView: View {
                 }
             }
             .padding()
+            .comfortableWidth()
         }
         .scrollContentBackground(.hidden)
         .background { WorkshopBackground() }
@@ -107,7 +108,7 @@ struct MatchLobbyView: View {
             if session.nearby.isEmpty {
                 HStack(spacing: 12) {
                     ProgressView().tint(Workshop.brass)
-                    Text("Looking for phones nearby with this screen open…")
+                    Text("Looking for others nearby with this screen open…")
                         .font(.subheadline)
                         .foregroundStyle(Workshop.smoke)
                 }
@@ -127,7 +128,7 @@ struct MatchLobbyView: View {
                     .font(.footnote)
                     .foregroundStyle(Workshop.flame)
             }
-            Text("Phones find each other on the same Wi-Fi, or directly when they're close by. Keep Wi-Fi on for both, even away from a network. The first time, iPhone asks to let Futz find devices on your local network.")
+            Text("iPhones and iPads find each other on the same Wi-Fi, or directly when they're close by. Keep Wi-Fi on for both, even away from a network. The first time, iOS asks to let Futz find devices on your local network.")
                 .font(.caption)
                 .foregroundStyle(Workshop.smoke)
         }

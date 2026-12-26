@@ -11,7 +11,7 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.5.2"
     CURRENT_PROJECT_VERSION: "1"
-    TARGETED_DEVICE_FAMILY: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: "NO"
     # The Rust engine (core/) is linked in as a static library.
     SWIFT_OBJC_BRIDGING_HEADER: core/include/futz_core.h
@@ -48,9 +48,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.com.sharpblue.futz
-        # iPhone only (portrait); set here because XcodeGen's target defaults
-        # override the project-level value.
-        TARGETED_DEVICE_FAMILY: "1"
+        # iPhone (portrait) and iPad (any way up); set here because XcodeGen's
+        # target defaults override the project-level value.
+        TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
       configs:
@@ -77,6 +77,11 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
   FutzTests:
     type: bundle.unit-test
     platform: iOS

@@ -118,11 +118,13 @@ struct GridLines: Shape {
 struct NumberPad: View {
     var remaining: [Int]?
     var notesMode = false
+    /// Three rows of three, rather than one of nine.
+    var square = false
     var onDigit: (Int) -> Void
     @State private var taps = 0
 
     var body: some View {
-        HStack(spacing: 6) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: square ? 3 : 9), spacing: 6) {
             ForEach(1...9, id: \.self) { d in
                 let left = remaining.map { $0[d - 1] }
                 Button {
@@ -139,7 +141,7 @@ struct NumberPad: View {
                                 .foregroundStyle(Chalk.white.opacity(0.6))
                         }
                     }
-                    .frame(maxWidth: .infinity, minHeight: 58)
+                    .frame(maxWidth: .infinity, minHeight: square ? 76 : 58)
                 }
                 .buttonStyle(PadKeyStyle())
                 .opacity(left == 0 ? 0.35 : 1)

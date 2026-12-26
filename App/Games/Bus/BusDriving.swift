@@ -192,8 +192,10 @@ struct DrivenBus: View {
     let blocked: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Where it's parked, when it isn't driving.
+    /// Where its last drive ended (or it started), and the place in the scene
+    /// that was for: while it's still there, it's simply at `target`.
     @State private var parked: BusPose
+    @State private var parkedAt: Spot
     @State private var drive: BusDrive?
 
     init(bus: BusScene.Bus, seats: Int, target: BusPose, spot: Int?, road: BusRoad, delay: Double, blocked: Bool) {
@@ -205,18 +207,32 @@ struct DrivenBus: View {
         self.delay = delay
         self.blocked = blocked
         _parked = State(initialValue: target)
+        _parkedAt = State(initialValue: Spot(place: bus.place, spot: spot))
+    }
+
+    private struct Spot: Equatable {
+        let place: BusScene.Bus.Place
+        let spot: Int?
     }
 
     private struct Goal: Equatable {
-        let place: BusScene.Bus.Place
-        let spot: Int?
+        let at: Spot
         let pose: BusPose
+    }
+
+    private var goal: Goal { Goal(at: Spot(place: bus.place, spot: spot), pose: target) }
+
+    /// Where it is when it isn't driving. The screen's layout can move that
+    /// at any time, so it's worked out, not remembered.
+    private var still: BusPose {
+        guard parkedAt == goal.at, bus.place != .gone else { return parked }
+        return BusPose(center: target.center, heading: parked.heading, scale: target.scale)
     }
 
     var body: some View {
         TimelineView(.animation(paused: drive == nil)) { context in
             let now = context.date
-            let pose = drive?.pose(at: now) ?? parked
+            let pose = drive?.pose(at: now) ?? still
             ZStack {
                 RoundedRectangle(cornerRadius: 10)
                     .fill(.black.opacity(0.28))
@@ -236,26 +252,28 @@ struct DrivenBus: View {
             // The driving's all worked out here: nothing's to be tweened as well.
             .transaction { if !$0.disablesAnimations { $0.animation = nil } }
         }
-        .onChange(of: Goal(place: bus.place, spot: spot, pose: target)) { old, new in go(from: old, to: new) }
+        .onChange(of: goal) { old, new in go(from: old, to: new) }
     }
 
     private func go(from old: Goal, to new: Goal) {
-        let now = Date()
-        let from = drive?.pose(at: now) ?? parked
-        if old.place == new.place, old.spot == new.spot {
-            // Only the screen's changed: stay put on it, facing the same way.
-            if new.place != .gone {
-                let facing = (drive?.pose(at: .distantFuture) ?? parked).heading
-                drive = nil
-                parked = BusPose(center: new.pose.center, heading: facing, scale: new.pose.scale)
+        guard old.at != new.at else {
+            // Only the screen's layout has changed. A drive under way would
+            // end in the wrong spot, so it's over: `still` has the right one.
+            if let drive {
+                parked = drive.pose(at: .distantFuture)
+                self.drive = nil
             }
             return
         }
+        let now = Date()
+        let from = drive?.pose(at: now) ?? (parkedAt == old.at && old.at.place != .gone
+            ? BusPose(center: old.pose.center, heading: parked.heading, scale: old.pose.scale) : parked)
+        parkedAt = new.at
         let next: BusDrive
-        switch new.place {
+        switch new.at.place {
         case .stop:
             // From alongside, the last bus needs a moment to get out first.
-            let waited = if case .waiting = old.place { true } else { false }
+            let waited = if case .waiting = old.at.place { true } else { false }
             next = BusDrive(kind: .toStop, route: road.toBay(from: from, x: new.pose.center.x), from: from, toScale: new.pose.scale,
                             start: now.addingTimeInterval(waited ? BusTiming.gap : 0), duration: BusTiming.toStop)
         case .gone:

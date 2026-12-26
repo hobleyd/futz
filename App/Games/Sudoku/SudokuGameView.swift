@@ -41,11 +41,29 @@ struct SudokuGameView: View {
     }
 
     private func content(_ game: SudokuGame) -> some View {
-        VStack(spacing: 12) {
-            BoardView(cells: game.cells, selected: store.selected, focusDigit: store.focusDigit,
-                      hintCells: store.hintCells) { store.select($0) }
-                .padding(.horizontal, 8)
+        RoomReader { room in
+            let layout = room.layout(spacing: 12)
+            layout {
+                board(game)
+                    .layoutPriority(1)
+                panel(game, room)
+                    .frame(maxWidth: room.wide ? 400 : .infinity)
+                    .padding(.vertical, room.wide ? 12 : 0)
+            }
+            .padding(.trailing, room.wide ? 12 : 0)
+        }
+        .animation(.snappy(duration: 0.2), value: store.hintLevel)
+    }
 
+    private func board(_ game: SudokuGame) -> some View {
+        BoardView(cells: game.cells, selected: store.selected, focusDigit: store.focusDigit,
+                  hintCells: store.hintCells) { store.select($0) }
+            .padding(.horizontal, 8)
+    }
+
+    /// Everything but the board: under it, or beside it on a wide screen.
+    private func panel(_ game: SudokuGame, _ room: Room) -> some View {
+        VStack(spacing: 12) {
             if game.solved {
                 SolvedCard(game: game, onAnother: inMatch ? nil : game.technique.map { rule in { onAnother(rule.id) } },
                            onDone: inMatch ? nil : { dismiss() })
@@ -57,7 +75,7 @@ struct SudokuGameView: View {
                 Spacer(minLength: 0)
                 controls(game)
                     .padding(.horizontal)
-                NumberPad(remaining: game.remaining, notesMode: store.notesMode) { d in
+                NumberPad(remaining: game.remaining, notesMode: store.notesMode, square: room.wide) { d in
                     Task { await store.digit(d) }
                 }
                 .padding(.horizontal, 8)
@@ -65,7 +83,6 @@ struct SudokuGameView: View {
                     .padding(.bottom, 4)
             }
         }
-        .animation(.snappy(duration: 0.2), value: store.hintLevel)
     }
 
     private var header: some View {

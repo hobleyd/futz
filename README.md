@@ -1,6 +1,6 @@
 # Futz
 
-An iPhone app of the time-wasting games I like to play, done better: Sudoku, Anagrams, Mad Lab, Toy Blocks, Hexes and Bus Stop.
+An iPhone and iPad app of the time-wasting games I like to play, done better: Sudoku, Anagrams, Mad Lab, Toy Blocks, Hexes and Bus Stop.
 
 ## Sudoku
 
@@ -219,7 +219,7 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
     core/words/dict.db     the SharpBlue dictionary: the anagram words and their definitions
                            (not in git: tools/fetch-dictionary.sh)
     App/
-      Core/             Engine (the FFI)
+      Core/             Engine (the FFI), and Room: how much space a screen has
       Home/             the list of games, navigation
       Games/Sudoku/     service (typed API), store (screen logic), views, and the photo
                         reader (PuzzleScanner: Vision finds the grid and reads the digits)
@@ -231,7 +231,7 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
       Match/            Head to Head: finding phones (Network framework), the
                         messages, who won, the lobby and the match bar
     Tests/              XCTest: the store against a fake, the real engine's contract
-    tools/              icon, install-to-iPhone, simulator
+    tools/              icon, install to an iPhone or iPad, simulator
 
 As in veyra, the Swift app links the engine as a static library and talks to it through a
 single C function (`fz_call(method, json)`, see `core/include/futz_core.h` and `core/src/api/`).
@@ -259,6 +259,14 @@ The builder keeps what the bank already has and tops each rule up to the limit, 
 again with a new seed to fill a rare rule. Once every bank puzzle for a rule has been dealt, the
 app tries to make a fresh one on the phone for a few seconds. If it can't, it deals a bank
 puzzle again.
+
+### iPad
+
+The iPad runs the same screens, any way up. `Room` (`App/Core/Room.swift`) says how much space
+there is, not which device it is, so an iPad sharing its screen gets the phone's layout when it's
+narrow. On a wide screen Sudoku, Anagrams and Toy Blocks put their controls beside the board.
+Bus Stop is laid out as for a phone and magnified. Front pages keep to a column
+(`comfortableWidth`). An iPad's crosswords are dealt to fit either way up.
 
 ### Adding a game
 
@@ -290,7 +298,7 @@ The app ships it, so fetch it before building:
 To run it:
 
     tools/sim.sh                          # in the simulator
-    tools/ios-device.sh                   # on the one paired iPhone
+    tools/ios-device.sh                   # on the one paired iPhone or iPad
     tools/ios-device.sh "<name or UDID>"
 
 `ios-device.sh` installs with `xcrun devicectl`, which installs over the existing app and keeps

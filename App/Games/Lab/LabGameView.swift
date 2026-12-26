@@ -112,6 +112,7 @@ struct LabGameView: View {
                            onAnother: { Task { await store.start(level: game.level.id) } },
                            onDone: { dismiss() })
                     .padding(.horizontal)
+                    .comfortableWidth(520)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if !game.solved {
                 notice(game)
@@ -119,6 +120,7 @@ struct LabGameView: View {
                     .padding(.horizontal)
                 controls(game)
                     .padding(.horizontal)
+                    .comfortableWidth(600)
             }
         }
         .padding(.bottom, 8)
@@ -296,7 +298,8 @@ struct RackLayout {
     var slot: CGSize { CGSize(width: size.width / CGFloat(perRow), height: size.height / CGFloat(rows)) }
 
     var flaskSize: CGSize {
-        let width = min(slot.width * 0.66, 64)
+        // Bigger where there's room, on an iPad.
+        let width = min(slot.width * 0.66, size.width > 560 ? 96 : 64)
         let height = min(width * 4.4, slot.height * 0.8)
         return CGSize(width: min(width, height / 3.2), height: height)
     }

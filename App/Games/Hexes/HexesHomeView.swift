@@ -40,6 +40,7 @@ struct HexesHomeView: View {
                 rules
             }
             .padding()
+            .comfortableWidth()
         }
         .foregroundStyle(NightSky.starlight)
         .nightScreen(title: "Hexes")

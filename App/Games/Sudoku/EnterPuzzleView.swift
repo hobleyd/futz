@@ -70,6 +70,7 @@ struct EnterPuzzleView: View {
                 }
             }
             .padding(.vertical)
+            .comfortableWidth(620)
         }
         .navigationTitle("Your Puzzle")
         .navigationBarTitleDisplayMode(.inline)

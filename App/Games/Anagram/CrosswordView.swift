@@ -10,10 +10,11 @@ struct CrosswordView: View {
     let highlight: String?
     /// Waiting for a square to show the letter of.
     var picking = false
+    /// How big a square gets, however much room there is.
+    var largestCell: CGFloat = 38
     var onDefine: (String) -> Void
     var onPick: (Int, Int) -> Void = { _, _ in }
 
-    private static let largestCell: CGFloat = 38
 
     /// What's in a cell: its letter once a word through it is shown, and
     /// whether that's because it was found.
@@ -69,7 +70,7 @@ struct CrosswordView: View {
     var body: some View {
         let cells = cells
         GeometryReader { geo in
-            let size = min(geo.size.width / CGFloat(grid.cols), geo.size.height / CGFloat(grid.rows), Self.largestCell)
+            let size = min(geo.size.width / CGFloat(grid.cols), geo.size.height / CGFloat(grid.rows), largestCell)
             let width = size * CGFloat(grid.cols)
             let height = size * CGFloat(grid.rows)
             ZStack(alignment: .topLeading) {
@@ -90,7 +91,7 @@ struct CrosswordView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(CGFloat(max(grid.cols, 1)) / CGFloat(max(grid.rows, 1)), contentMode: .fit)
-        .frame(maxWidth: Self.largestCell * CGFloat(grid.cols), maxHeight: Self.largestCell * CGFloat(grid.rows))
+        .frame(maxWidth: largestCell * CGFloat(grid.cols), maxHeight: largestCell * CGFloat(grid.rows))
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
