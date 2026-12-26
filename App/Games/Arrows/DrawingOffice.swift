@@ -11,7 +11,8 @@ enum DrawingOffice {
     static let redPencil = Color(red: 1.00, green: 0.30, blue: 0.27)
     static let highlighter = Color(red: 1.00, green: 0.88, blue: 0.35)
 
-    /// Only to tell neighbours apart: an arrow's colour means nothing. (No
+    /// Only to tell neighbours apart (the engine picks, from as many as there
+    /// are here): an arrow's colour means nothing. (No
     /// reds: that's a miss.)
     static let inks: [Color] = [
         .white,
@@ -22,7 +23,7 @@ enum DrawingOffice {
         Color(red: 0.84, green: 0.74, blue: 1.00),
     ]
 
-    static func ink(_ arrow: Int) -> Color { inks[arrow % inks.count] }
+    static func ink(_ n: Int) -> Color { inks[n % inks.count] }
 
     static func font(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
         .system(size: size, weight: weight, design: .monospaced)

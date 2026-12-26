@@ -25,14 +25,20 @@ struct ArrowsCatalog: Codable, Equatable, Sendable {
 
 struct CubeArrow: Codable, Equatable, Identifiable, Sendable {
     let id: Int
-    let face: Int
-    /// Its squares as [row, column], head first; always two or more.
+    /// Its squares as [face, row, column], head first; always two or more.
+    /// They can go round an edge from one face to the next.
     let cells: [[Int]]
+    /// The way it points, as [rows, columns] on the face its head's on.
+    let heading: [Int]
+    /// Which of `DrawingOffice.inks` it's in: not its neighbours'.
+    let ink: Int
 
-    /// The way it points, as (rows, columns).
-    var heading: (row: Int, col: Int) { (cells[0][0] - cells[1][0], cells[0][1] - cells[1][1]) }
+    /// The face its head's on, and leaves by.
+    var face: Int { cells[0][0] }
+    func isOn(_ face: Int) -> Bool { cells.contains { $0[0] == face } }
+
     var direction: String {
-        switch heading {
+        switch (heading[0], heading[1]) {
         case (-1, _): "up"
         case (1, _): "down"
         case (_, -1): "left"
@@ -55,7 +61,8 @@ struct ArrowsGame: Codable, Equatable, Sendable {
 
     /// Taps so far: each either clears an arrow or misses.
     var taps: Int { total - arrows.count + misses }
-    func left(on face: Int) -> Int { arrows.count { $0.face == face } }
+    /// Arrows with any part of them on a face.
+    func left(on face: Int) -> Int { arrows.count { $0.isOn(face) } }
 }
 
 /// What a tap did.

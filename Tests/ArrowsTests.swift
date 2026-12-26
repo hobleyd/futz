@@ -111,12 +111,29 @@ final class CubeGeometryTests: XCTestCase {
         XCTAssertLessThan(down.y, -0.2)
     }
 
+    /// Where an arrow goes over an edge, both faces draw it to the same place.
+    func testAnArrowMeetsItselfAtTheEdge() throws {
+        let v = CubeView3D(turn: CubeFace.all[0].facing, size: CGSize(width: 390, height: 500), squares: 4)
+        let arrow = FakeArrowsService.arrows[1]
+        let front = try XCTUnwrap(ArrowShape.parts(arrow, along: 0, on: 0).first).boundingRect
+        let right = try XCTUnwrap(ArrowShape.parts(arrow, along: 0, on: 1).first).boundingRect
+        XCTAssertGreaterThan(front.maxX, 4, "past the front's right edge")
+        XCTAssertLessThan(right.minX, 0, "and in from the right face's left")
+        let a = v.project(CGPoint(x: 4, y: 2.5), on: 0), b = v.project(CGPoint(x: 0, y: 2.5), on: 1)
+        XCTAssertEqual(a.x, b.x, accuracy: 1e-6)
+        XCTAssertEqual(a.y, b.y, accuracy: 1e-6)
+        XCTAssertTrue(ArrowShape.parts(arrow, along: 0, on: 2).allSatisfy(\.isEmpty))
+        // Tapped on its tail, round the corner.
+        let four = v.arrow(at: v.project(CGPoint(x: 0.5, y: 2.5), on: 1), among: FakeArrowsService.arrows)
+        XCTAssertEqual(four, 1)
+    }
+
     func testAMissComesBackToWhereItWas() {
         XCTAssertEqual(ArrowShape.bump(0), 0)
         XCTAssertEqual(ArrowShape.bump(ArrowShape.contact), 1, accuracy: 1e-9)
         XCTAssertEqual(ArrowShape.bump(1), 0, accuracy: 1e-9)
         let arrow = FakeArrowsService.arrows[0]
-        for (moved, dealt) in zip(ArrowShape.parts(arrow, along: 2), ArrowShape.parts(arrow, along: 0)) {
+        for (moved, dealt) in zip(ArrowShape.parts(arrow, along: 2, on: 0), ArrowShape.parts(arrow, along: 0, on: 0)) {
             XCTAssertEqual(moved.boundingRect.minX - dealt.boundingRect.minX, 2, accuracy: 1e-6)
         }
     }

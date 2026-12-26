@@ -62,8 +62,9 @@ struct ArrowsHomeView: View {
     private var rules: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("How to play").font(DrawingOffice.font(16))
-            rule("hand.tap", "Tap an arrow and it slides the way its head points. When the head hits the edge of its side, the arrow's gone.")
+            rule("hand.tap", "Tap an arrow and it slides the way its head points. When the head hits the edge of the side it's on, the arrow's gone.")
             rule("xmark", "If it hits another arrow, it flashes red and goes back where it was. That's a miss.")
+            rule("arrow.turn.down.right", "Arrows bend round the cube's edges, so what's in the way may have its head on another side.")
             rule("rotate.3d", "Drag to turn the cube, or tap a letter below it to turn to that side.")
             rule("cube", "Clear all six sides. You can't get stuck: there's always an arrow that can go.")
         }

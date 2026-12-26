@@ -66,9 +66,9 @@ struct ArrowCube: View {
     private func spoken(_ size: CGSize) -> some View {
         let view = CubeView3D(turn: motion.turn(at: .distantFuture), size: size, squares: game.level.size)
         let face = CubeFace.all.indices.max { view.facing($0) < view.facing($1) } ?? 0
-        return ForEach(game.arrows.filter { $0.face == face }) { arrow in
+        return ForEach(game.arrows.filter { $0.isOn(face) }) { arrow in
             let head = arrow.cells[0]
-            Button("Arrow pointing \(arrow.direction), head at row \(head[0] + 1), column \(head[1] + 1), side \(CubeFace.name(face))") { onTap(arrow.id) }
+            Button("Arrow pointing \(arrow.direction), head at row \(head[1] + 1), column \(head[2] + 1), side \(CubeFace.name(head[0]))") { onTap(arrow.id) }
         }
     }
 
@@ -100,19 +100,26 @@ struct ArrowCube: View {
                 }
             }
             on.fill(view.project(dots, on: face), with: .color(DrawingOffice.line.opacity(0.35)))
-
-            drawArrows(on, view, face, now)
-            gc.stroke(outline, with: .color(DrawingOffice.line), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
-            drawSparks(gc, view, face, now)
         }
+        // All the edges, then the arrows, which go over them.
+        for face in CubeFace.all.indices where view.facing(face) > 0 {
+            gc.stroke(view.project(square, on: face), with: .color(DrawingOffice.line.opacity(0.7)), style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
+        }
+        for face in CubeFace.all.indices where view.facing(face) > 0 {
+            var on = gc
+            on.clip(to: view.project(square, on: face))
+            drawArrows(on, view, face, now)
+        }
+        for face in CubeFace.all.indices where view.facing(face) > 0 { drawSparks(gc, view, face, now) }
     }
 
+    /// The arrows, as much of them as is on this face.
     private func drawArrows(_ gc: GraphicsContext, _ view: CubeView3D, _ face: Int, _ now: Date) {
-        let moving = slides.filter { $0.arrow.face == face }
-        for arrow in game.arrows where arrow.face == face && !moving.contains(where: { $0.arrow.id == arrow.id }) {
+        let moving = slides.filter { $0.arrow.isOn(face) }
+        for arrow in game.arrows where arrow.isOn(face) && !moving.contains(where: { $0.arrow.id == arrow.id }) {
             // One that's just been hit blushes too.
-            let blush = moving.filter { $0.hit == arrow.id }.map { redness($0, now) }.max() ?? 0
-            for part in ArrowShape.parts(arrow, along: 0) { gc.fill(view.project(part, on: face), with: ink(arrow, blush * 0.6)) }
+            let blush = slides.filter { $0.hit == arrow.id }.map { redness($0, now) }.max() ?? 0
+            for part in ArrowShape.parts(arrow, along: 0, on: face) { gc.fill(view.project(part, on: face), with: ink(arrow, blush * 0.6)) }
         }
         for slide in moving {
             var gc = gc
@@ -126,7 +133,7 @@ struct ArrowCube: View {
                 // Speeding up, till its tail's over the edge.
                 along = u * (0.4 + 0.6 * u) * (Double(slide.clear + slide.arrow.cells.count) + 0.5)
             }
-            for part in ArrowShape.parts(slide.arrow, along: along) { gc.fill(view.project(part, on: face), with: ink(slide.arrow, redness(slide, now))) }
+            for part in ArrowShape.parts(slide.arrow, along: along, on: face) { gc.fill(view.project(part, on: face), with: ink(slide.arrow, redness(slide, now))) }
         }
     }
 
@@ -135,8 +142,8 @@ struct ArrowCube: View {
     private func drawSparks(_ gc: GraphicsContext, _ view: CubeView3D, _ face: Int, _ now: Date) {
         for slide in slides where slide.arrow.face == face {
             let u = progress(slide, now)
-            let (dr, dc) = slide.arrow.heading
-            let head = CGPoint(x: Double(slide.arrow.cells[0][1]) + 0.5, y: Double(slide.arrow.cells[0][0]) + 0.5)
+            let (dr, dc) = (slide.arrow.heading[0], slide.arrow.heading[1])
+            let head = CGPoint(x: Double(slide.arrow.cells[0][2]) + 0.5, y: Double(slide.arrow.cells[0][1]) + 0.5)
             let out = Double(slide.clear) + 0.5
             let at = CGPoint(x: head.x + Double(dc) * out, y: head.y + Double(dr) * out)
             if slide.hit == nil {
@@ -169,12 +176,13 @@ struct ArrowCube: View {
     }
 
     private func ink(_ arrow: CubeArrow, _ red: Double) -> GraphicsContext.Shading {
-        .color(DrawingOffice.ink(arrow.id).mix(with: DrawingOffice.redPencil, by: red))
+        .color(DrawingOffice.ink(arrow.ink).mix(with: DrawingOffice.redPencil, by: red))
     }
 }
 
-/// An arrow's outline, in squares from its face's top left corner. It moves
-/// like a snake: the body follows the head round its bends.
+/// An arrow's outline on a face, in squares from the face's top left corner.
+/// It moves like a snake: the body follows the head, round its bends and
+/// over the cube's edges.
 enum ArrowShape {
     /// How far past the last empty square an arrow gets before it's touching
     /// the one in its way.
@@ -189,37 +197,61 @@ enum ArrowShape {
         return pow(1 - back, 2) * (1 - 0.25 * sin(back * 4 * .pi))
     }
 
-    /// Its body and its head, `along` from where it was dealt. Filled one at a
-    /// time: as one path, where they overlap could come out as a hole.
-    static func parts(_ arrow: CubeArrow, along: Double) -> [Path] {
+    /// Its body and its head, as much as is on `face`, `along` from where it
+    /// was dealt. Where it goes over an edge it's drawn a little past it, for
+    /// clipping to the face. Filled one at a time: as one path, where they
+    /// overlap could come out as a hole.
+    static func parts(_ arrow: CubeArrow, along: Double, on face: Int) -> [Path] {
+        let (dr, dc) = (Double(arrow.heading[0]), Double(arrow.heading[1]))
         // Tail to head, and on in a straight line.
-        var line = arrow.cells.reversed().map { CGPoint(x: Double($0[1]) + 0.5, y: Double($0[0]) + 0.5) }
-        let (dr, dc) = arrow.heading
-        let body = Double(line.count - 1)
+        var line = arrow.cells.reversed().map { (face: $0[0], at: CGPoint(x: Double($0[2]) + 0.5, y: Double($0[1]) + 0.5)) }
+        let head = along + Double(line.count - 1)
         for _ in 0..<Int(along.rounded(.up)) {
             let end = line[line.count - 1]
-            line.append(CGPoint(x: end.x + Double(dc), y: end.y + Double(dr)))
+            line.append((end.face, CGPoint(x: end.at.x + dc, y: end.at.y + dr)))
         }
-        func at(_ s: Double) -> CGPoint {
-            let i = min(max(0, Int(s)), line.count - 2), f = s - Double(i)
-            return CGPoint(x: line[i].x + (line[i + 1].x - line[i].x) * f, y: line[i].y + (line[i + 1].y - line[i].y) * f)
-        }
-        let tail = along, head = along + body
-        var spine = Path()
-        spine.move(to: at(tail))
-        for i in stride(from: Int(tail) + 1, to: line.count, by: 1) where Double(i) < head - 0.05 { spine.addLine(to: line[i]) }
-        spine.addLine(to: at(head - 0.05))
-        let bodyPath = spine.strokedPath(StrokeStyle(lineWidth: 0.22, lineCap: .round, lineJoin: .round))
 
-        let c = at(head)
+        var spine = Path()
+        var drawing = false
+        for i in 0..<line.count - 1 {
+            let from = max(along - Double(i), 0), to = min(head - 0.05 - Double(i), 1)
+            guard to > from, let (a, b) = stretch(line[i], line[i + 1], on: face) else {
+                drawing = false
+                continue
+            }
+            func at(_ t: Double) -> CGPoint { CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t) }
+            if !drawing { spine.move(to: at(from)) }
+            spine.addLine(to: at(to))
+            drawing = true
+        }
+        let body = spine.strokedPath(StrokeStyle(lineWidth: 0.22, lineCap: .round, lineJoin: .round))
+        guard arrow.face == face else { return [body] }
+
+        let dealt = line[arrow.cells.count - 1].at
+        let c = CGPoint(x: dealt.x + dc * along, y: dealt.y + dr * along)
         func corner(_ forward: Double, _ side: Double) -> CGPoint {
-            CGPoint(x: c.x + Double(dc) * forward - Double(dr) * side, y: c.y + Double(dr) * forward + Double(dc) * side)
+            CGPoint(x: c.x + dc * forward - dr * side, y: c.y + dr * forward + dc * side)
         }
         var tip = Path()
         tip.move(to: corner(0.4, 0))
         tip.addLine(to: corner(-0.1, 0.34))
         tip.addLine(to: corner(-0.1, -0.34))
         tip.closeSubpath()
-        return [bodyPath, tip]
+        return [body, tip]
+    }
+
+    /// From one square's middle to the next's, as seen from `face`: if one of
+    /// them's round the edge, as if the face carried on that far.
+    private static func stretch(_ a: (face: Int, at: CGPoint), _ b: (face: Int, at: CGPoint), on face: Int) -> (CGPoint, CGPoint)? {
+        func past(_ p: CGPoint, to other: Int) -> CGPoint {
+            let way = CubeFace.all[face].way(to: CubeFace.all[other])
+            return CGPoint(x: p.x + way.width, y: p.y + way.height)
+        }
+        switch (a.face == face, b.face == face) {
+        case (true, true): return (a.at, b.at)
+        case (true, false): return (a.at, past(a.at, to: b.face))
+        case (false, true): return (past(b.at, to: a.face), b.at)
+        case (false, false): return nil
+        }
     }
 }

@@ -3,7 +3,8 @@ import simd
 
 /// A face of the cube, which reaches from -1 to 1 along each axis (x right, y
 /// up, z towards you). Faces are numbered as the engine's: front, right,
-/// back, left, top, bottom, before any turning.
+/// back, left, top, bottom, before any turning, and laid out the same way
+/// (core/src/arrows/cube.rs).
 struct CubeFace {
     let normal: SIMD3<Double>
     let right: SIMD3<Double>
@@ -17,6 +18,11 @@ struct CubeFace {
         CubeFace(normal: [0, 1, 0], right: [1, 0, 0], up: [0, 0, -1]),
         CubeFace(normal: [0, -1, 0], right: [1, 0, 0], up: [0, 0, 1]),
     ]
+
+    /// Which way another face is, going over the edge to it, as (x, y) on this one.
+    func way(to other: CubeFace) -> CGSize {
+        CGSize(width: dot(other.normal, right), height: -dot(other.normal, up))
+    }
 
     /// What a face is called: a letter, drawn on it.
     static func name(_ i: Int) -> String { ["A", "B", "C", "D", "E", "F"][i] }
@@ -90,9 +96,9 @@ struct CubeView3D {
     func arrow(at point: CGPoint, among arrows: [CubeArrow]) -> Int? {
         guard let (face, at) = place(at: point) else { return nil }
         var best: (id: Int, away: Double)?
-        for arrow in arrows where arrow.face == face {
-            for cell in arrow.cells {
-                let dx = Double(cell[1]) + 0.5 - at.x, dy = Double(cell[0]) + 0.5 - at.y
+        for arrow in arrows {
+            for cell in arrow.cells where cell[0] == face {
+                let dx = Double(cell[2]) + 0.5 - at.x, dy = Double(cell[1]) + 0.5 - at.y
                 let away = hypot(dx, dy)
                 if away < best?.away ?? 1.1 { best = (arrow.id, away) }
             }

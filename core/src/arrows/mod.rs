@@ -1,12 +1,13 @@
-//! Arrows: a cube with every face covered in arrows. Tap one and it slides
-//! along its face the way its head points; if nothing's in the way, its head
-//! reaches the edge of the face and it's gone. If another arrow's in the way
-//! it hits that, comes back, and counts as a miss. Clear the cube.
+//! Arrows: a cube covered in arrows, which bend round its edges from face to
+//! face. Tap one and it slides the way its head points; if nothing's in the
+//! way, its head reaches the edge of the face it's on and it's gone. If
+//! another arrow's in the way it hits that, comes back, and counts as a miss.
+//! Clear the cube.
 //!
-//! - `face`: arrows on one face, what's in an arrow's way, covering a face
+//! - `cube`: how the faces join, what's in an arrow's way, covering a cube
 //! - `game`: a cube in play
 
-pub mod face;
+pub mod cube;
 pub mod game;
 
 #[cfg(test)]
@@ -15,6 +16,8 @@ mod tests;
 use serde::Serialize;
 
 pub const FACES: usize = 6;
+/// Colours the app draws arrows in.
+pub const INKS: usize = 6;
 
 /// How hard a cube is: the size of its faces, and how long its arrows get.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -69,7 +72,7 @@ impl Level {
             Level::Tracer => "Five squares a side. Stay inside the lines.",
             Level::Draughter => "Six squares a side, and the arrows start to bend.",
             Level::Engineer => "Seven squares a side. Measure twice, tap once.",
-            Level::Architect => "Eight squares a side, and long arrows wound round each other.",
+            Level::Architect => "Eight squares a side, and long arrows wound round the whole cube.",
         }
     }
 

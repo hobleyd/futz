@@ -261,7 +261,22 @@ final class EngineContractTests: XCTestCase {
         XCTAssertNil(none)
         let dealt = try await arrows.newGame(level: "doodler")
         XCTAssertEqual(dealt.arrows.count, dealt.total)
-        XCTAssertEqual(Set(dealt.arrows.map(\.face)), Set(0..<6))
+        XCTAssertTrue((0..<6).allSatisfy { dealt.left(on: $0) > 0 })
+        // The app joins the faces where the engine does.
+        let view = CubeView3D(turn: CubeFace.all[0].facing, size: CGSize(width: 390, height: 500), squares: dealt.level.size)
+        var bends = 0
+        for arrow in dealt.arrows {
+            for (a, b) in zip(arrow.cells, arrow.cells.dropFirst()) where a[0] != b[0] {
+                let (from, to) = (CubeFace.all[a[0]], CubeFace.all[b[0]])
+                let out = from.way(to: to), back = to.way(to: from)
+                let edge = view.project(CGPoint(x: Double(a[2]) + 0.5 + out.width / 2, y: Double(a[1]) + 0.5 + out.height / 2), on: a[0])
+                let same = view.project(CGPoint(x: Double(b[2]) + 0.5 + back.width / 2, y: Double(b[1]) + 0.5 + back.height / 2), on: b[0])
+                XCTAssertEqual(edge.x, same.x, accuracy: 1e-6)
+                XCTAssertEqual(edge.y, same.y, accuracy: 1e-6)
+                bends += 1
+            }
+        }
+        XCTAssertGreaterThan(bends, 0)
 
         var game = dealt
         while !game.solved {

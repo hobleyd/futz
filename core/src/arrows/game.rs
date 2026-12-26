@@ -1,18 +1,39 @@
 //! A cube in play: its arrows, which have gone, and the misses. Saved as JSON
 //! after every tap.
 
-use super::face::{self, Cell};
-use super::{Level, LevelInfo, FACES};
+use super::cube::{self, Cell, Dir};
+use super::{Level, LevelInfo, INKS};
 use crate::error::{Error, Result};
 use crate::rng::Rng;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(from = "SavedArrow")]
 pub struct Arrow {
-    pub face: usize,
     /// Its squares, head first.
     pub cells: Vec<Cell>,
     pub gone: bool,
+}
+
+/// An arrow as saved. In 0.6.0 each kept to one face, so its squares were
+/// (row, column) and the face was on its own.
+#[derive(Deserialize)]
+struct SavedArrow {
+    #[serde(default)]
+    face: usize,
+    cells: Vec<Vec<usize>>,
+    gone: bool,
+}
+
+impl From<SavedArrow> for Arrow {
+    fn from(saved: SavedArrow) -> Arrow {
+        let cell = |c: &Vec<usize>| match c[..] {
+            [face, row, col] => (face, row, col),
+            [row, col] => (saved.face, row, col),
+            _ => (0, 0, 0),
+        };
+        Arrow { cells: saved.cells.iter().map(cell).collect(), gone: saved.gone }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -37,8 +58,12 @@ pub struct Slide {
 #[derive(Debug, Clone, Serialize)]
 pub struct ArrowView {
     pub id: usize,
-    pub face: usize,
     pub cells: Vec<Cell>,
+    /// The way it points, on the face its head's on.
+    pub heading: Dir,
+    /// Its colour, which only tells it from its neighbours. It keeps it as
+    /// others go.
+    pub ink: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -55,23 +80,16 @@ pub struct GameView {
 
 impl Game {
     pub fn deal(id: String, level: Level, rng: &mut Rng) -> Game {
-        let arrows = (0..FACES)
-            .flat_map(|face| {
-                let mut arrows = face::cover(level.size(), level.longest(), rng);
-                // They're laid in an order that gives the answer away.
-                rng.shuffle(&mut arrows);
-                arrows.into_iter().map(move |cells| Arrow { face, cells, gone: false })
-            })
-            .collect();
+        let mut arrows = cube::cover(level.size(), level.longest(), rng);
+        // They're laid in an order that gives the answer away.
+        rng.shuffle(&mut arrows);
+        let arrows = arrows.into_iter().map(|cells| Arrow { cells, gone: false }).collect();
         Game { id, level, arrows, misses: 0 }
     }
 
     /// The cube as dealt, as text (what the results keep).
     pub fn puzzle(&self) -> String {
-        let arrow = |a: &Arrow| {
-            let cells: String = a.cells.iter().map(|(r, c)| format!("{r}{c}")).collect();
-            format!("{}:{cells}", a.face)
-        };
+        let arrow = |a: &Arrow| a.cells.iter().map(|(f, r, c)| format!("{f}{r}{c}")).collect::<Vec<_>>().join("-");
         self.arrows.iter().map(arrow).collect::<Vec<_>>().join(" ")
     }
 
@@ -85,8 +103,8 @@ impl Game {
         let arrow = self.arrows.get(id).filter(|a| !a.gone).ok_or_else(|| Error::new("There's no arrow there."))?;
         let mut clear = 0;
         let mut hit = None;
-        for cell in face::way_out(&arrow.cells, self.level.size()) {
-            hit = self.arrows.iter().position(|a| !a.gone && a.face == arrow.face && a.cells.contains(&cell));
+        for cell in cube::way_out(&arrow.cells, self.level.size()) {
+            hit = self.arrows.iter().position(|a| !a.gone && a.cells.contains(&cell));
             if hit.is_some() {
                 break;
             }
@@ -106,11 +124,13 @@ impl Game {
     }
 
     pub fn view(&self) -> GameView {
+        let all: Vec<_> = self.arrows.iter().map(|a| &a.cells).collect();
+        let inks = cube::inks(&all, self.level.size(), INKS);
         let left = self.arrows.iter().enumerate().filter(|(_, a)| !a.gone);
         GameView {
             id: self.id.clone(),
             level: self.level.info(),
-            arrows: left.map(|(id, a)| ArrowView { id, face: a.face, cells: a.cells.clone() }).collect(),
+            arrows: left.map(|(id, a)| ArrowView { id, cells: a.cells.clone(), heading: cube::heading(&a.cells, self.level.size()), ink: inks[id] }).collect(),
             total: self.arrows.len(),
             misses: self.misses,
             solved: self.solved(),

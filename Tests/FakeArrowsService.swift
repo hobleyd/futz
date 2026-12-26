@@ -1,11 +1,12 @@
 import Foundation
 @testable import Futz
 
-/// An `ArrowsService` over two arrows on one side: 0 points right into 1,
-/// which points up and is free to go.
+/// An `ArrowsService` over two arrows: 0 points right into 1, whose
+/// tail's round the edge on the next side, and which is free to go.
 final class FakeArrowsService: ArrowsService, @unchecked Sendable {
     static let level = ArrowsLevel(id: "doodler", name: "Doodler", blurb: "", size: 4)
-    static let arrows = [CubeArrow(id: 0, face: 0, cells: [[1, 1], [1, 0]]), CubeArrow(id: 1, face: 0, cells: [[1, 3], [2, 3]])]
+    static let arrows = [CubeArrow(id: 0, cells: [[0, 1, 1], [0, 1, 0]], heading: [0, 1], ink: 0),
+                         CubeArrow(id: 1, cells: [[0, 1, 3], [0, 2, 3], [1, 2, 0]], heading: [-1, 0], ink: 1)]
 
     private let lock = NSLock()
     private var left = FakeArrowsService.arrows
