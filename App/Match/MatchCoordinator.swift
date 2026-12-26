@@ -144,7 +144,10 @@ final class MatchCoordinator {
             isHost = session.invited != invited ? session.invited : self.token > token
         case let .start(setup):
             guard !isHost else { return }
-            Task { await begin(setup) }
+            // At once, so what the host sends next finds it.
+            reset()
+            self.setup = setup
+            Task { await deal(setup) }
         case let .found(match, word):
             guard match == setup?.id else { return }
             Task { await anagram.opponentFound(word, winsTies: isHost) }
@@ -174,15 +177,15 @@ final class MatchCoordinator {
         guard isHost, let opponent, !starting else { return }
         let setup = MatchSetup(id: UUID(), game: game, seed: seed ?? UInt64.random(in: 0..<(1 << 53)),
                                grid: game.scoring == .words ? gridLimits.shared(with: opponent.grid) : nil)
-        session.send(.start(setup))
-        await begin(setup)
-    }
-
-    private func begin(_ setup: MatchSetup) async {
-        starting = true
-        defer { starting = false }
         reset()
         self.setup = setup
+        session.send(.start(setup))
+        await deal(setup)
+    }
+
+    private func deal(_ setup: MatchSetup) async {
+        starting = true
+        defer { starting = false }
         let seed = setup.seed
         let ok: Bool = switch setup.game {
         case let .anagram(length): await anagram.start(length: length, seed: seed, grid: setup.grid ?? gridLimits)
@@ -273,7 +276,7 @@ final class MatchCoordinator {
     var lanes: MatchLanes {
         if setup?.game.scoring == .words, let game = anagram.game {
             return .make(mine: MatchProgress(score: game.score, text: "\(game.score) points"),
-                         theirs: MatchProgress(score: game.opponentScore, text: "\(game.opponentScore) points"))
+                         theirs: MatchProgress(score: game.opponentScore, text: session.reconnecting ? "Reconnecting…" : "\(game.opponentScore) points"))
         }
         var theirs = theirProgress
         // Finished first: their lane's full, whatever last came through.
@@ -283,6 +286,8 @@ final class MatchCoordinator {
             theirs?.text = "Gave up"
         } else if opponentLeft {
             theirs?.text = "Left the match"
+        } else if session.reconnecting {
+            theirs?.text = "Reconnecting…"
         }
         return .make(mine: myProgress, theirs: theirs)
     }
@@ -291,7 +296,8 @@ final class MatchCoordinator {
     var verdict: MatchVerdict? {
         guard let setup else { return nil }
         if setup.game.scoring == .words {
-            guard let game = anagram.game, game.versus, game.finished else { return nil }
+            guard let game = anagram.game, game.versus else { return nil }
+            guard game.finished else { return opponentLeft ? .won("\(opponentName) left the match") : nil }
             return MatchVerdict.compare(game.score, game.opponentScore, opponent: opponentName)
         }
         if let verdict = MatchVerdict.decide(setup.game.scoring, mine: mine, theirs: theirs, opponent: opponentName) {

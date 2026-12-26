@@ -327,6 +327,8 @@ extension HomeView {
             default: nil
             }
             await pause(1000)
+            // Lose the connection just before the game's picked.
+            if env["FUTZ_DEBUG_MATCH_SEVER"] != nil { match.session.debugSever() }
             if let game { await match.start(game, seed: env["FUTZ_DEBUG_MATCH_SEED"].flatMap { UInt64($0) }) }
         }
         for _ in 0..<60 where match.setup == nil { await pause(500) }

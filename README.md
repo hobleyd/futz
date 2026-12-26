@@ -152,6 +152,9 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
 - **See how the other player's doing.** A bar above the game races your lane against theirs,
   filling after every move: squares filled in Sudoku, layers sorted in Mad Lab, tiles flown in
   Hexes, points in Toy Blocks and Anagrams. It calls out each change of lead.
+- **A dropped connection comes back.** Each phone checks the other's there every couple of
+  seconds. If the link's lost it reconnects and sends again whatever didn't get through; if it
+  can't within about half a minute, you're told they've left.
 - **Watch their board in miniature.** Beside the lanes, a thumbnail of the other player's board
   updates after every move; tap it for a bigger look. Sudoku shows which squares they've
   filled, not the digits.

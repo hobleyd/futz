@@ -25,6 +25,10 @@ struct MatchPeer: Hashable, Sendable {
 /// the other player's asked the phones are known to reach each other, and
 /// accepting is just a message. If both phones invite each other at once,
 /// the lower token's phone accepts the other's invitation.
+///
+/// Once connected, each phone says it's there every couple of seconds, so
+/// both notice a lost connection. It's reopened if it can be, with nothing
+/// lost: messages are numbered, and kept until the other phone's had them.
 @MainActor
 @Observable
 final class MatchSession {
@@ -43,6 +47,7 @@ final class MatchSession {
     /// Another phone's invitation, waiting for an answer.
     struct Invitation {
         let peer: MatchPeer
+        fileprivate let key: String
         fileprivate let wire: MatchWire
     }
 
@@ -52,6 +57,8 @@ final class MatchSession {
     private(set) var invitation: Invitation?
     /// This phone sent the invitation that connected.
     private(set) var invited = false
+    /// The connection's been lost, and may come back.
+    private(set) var reconnecting = false
     /// Why the last invitation or connection didn't work out.
     var problem: String?
 
@@ -73,6 +80,11 @@ final class MatchSession {
     private static let reachTimeout: Duration = .seconds(20)
     private static let answerTimeout: Duration = .seconds(45)
 
+    private static let beat: Duration = .seconds(2)
+    private static let longestSilence: Duration = .seconds(7)
+    /// How long a lost connection has to come back.
+    private static let reconnectTimeout: Duration = .seconds(25)
+
     private let id: String
     /// Settles which invitation's kept when both phones invite each other.
     private let token = UInt64.random(in: 0...UInt64.max)
@@ -88,6 +100,17 @@ final class MatchSession {
     /// The other phone's crossed invitation, in case this phone's fails.
     private var crossed: Invitation?
     private var timeout: Task<Void, Never>?
+
+    /// Names this connection, for reopening it. Made by the phone that invites.
+    private var key = ""
+    private var opponentEndpoint: NWEndpoint?
+    /// Messages sent that the other phone hasn't said it's had.
+    private var outbox: [(number: Int, message: MatchMessage)] = []
+    private var sent = 0
+    private var received = 0
+    private var lastHeard = ContinuousClock.now
+    private var heartbeat: Task<Void, Never>?
+    private var reconnection: Task<Void, Never>?
 
     init() {
         let saved = UserDefaults.standard.string(forKey: Self.nameKey) ?? ""
@@ -139,18 +162,24 @@ final class MatchSession {
 
     /// Stops advertising and looking, and drops any connection.
     func stop() {
+        hangUp()
         stopLooking()
-        wire?.close()
-        wire = nil
         nearby = []
         link = .idle
     }
 
     /// Stops advertising and looking, and drops every invitation.
     private func stopLooking() {
-        timeout?.cancel()
         listener?.cancel()
         listener = nil
+        stopInviting()
+    }
+
+    /// Stops looking, and drops every invitation. Still advertises: that
+    /// keeps the direct link between phones up during a match, and lets the
+    /// other phone reconnect.
+    private func stopInviting() {
+        timeout?.cancel()
         browser?.cancel()
         browser = nil
         outgoing?.close()
@@ -163,12 +192,19 @@ final class MatchSession {
         arriving = []
     }
 
+    /// How this phone's advertised: marked busy during a match, so others
+    /// leave it out of their lists.
+    private var service: NWListener.Service {
+        NWListener.Service(name: "\(me.displayName)~\(id)", type: Self.serviceType,
+                           txtRecord: NWTXTRecord(["busy": opponent == nil ? "0" : "1"]))
+    }
+
     private func advertise() {
         guard let listener = try? NWListener(using: MatchWire.parameters()) else {
             problem = "Couldn't show this phone to others nearby."
             return
         }
-        listener.service = NWListener.Service(name: "\(me.displayName)~\(id)", type: Self.serviceType)
+        listener.service = service
         listener.newConnectionHandler = { [weak self] connection in
             MainActor.assumeIsolated { self?.arrived(connection) }
         }
@@ -194,7 +230,7 @@ final class MatchSession {
         browser?.cancel()
         let parameters = NWParameters()
         parameters.includePeerToPeer = true
-        let browser = NWBrowser(for: .bonjour(type: Self.serviceType, domain: nil), using: parameters)
+        let browser = NWBrowser(for: .bonjourWithTXTRecord(type: Self.serviceType, domain: nil), using: parameters)
         browser.browseResultsChangedHandler = { [weak self, weak browser] results, _ in
             MainActor.assumeIsolated {
                 guard let self, let browser, self.browser === browser else { return }
@@ -223,8 +259,8 @@ final class MatchSession {
         Task {
             try? await Task.sleep(for: .seconds(1))
             switch link {
-            case .searching, .connecting, .inviting: retry()
-            case .idle, .connected: break
+            case .searching, .connecting, .inviting, .connected: retry()
+            case .idle: break
             }
         }
     }
@@ -240,6 +276,7 @@ final class MatchSession {
     private func found(_ results: Set<NWBrowser.Result>) {
         endpoints = [:]
         for result in results {
+            if case let .bonjour(record) = result.metadata, record["busy"] == "1" { continue }
             if let peer = Self.peer(at: result.endpoint), peer.id != id { endpoints[peer] = result.endpoint }
         }
         nearby = endpoints.keys.sorted { ($0.displayName, $0.id) < ($1.displayName, $1.id) }
@@ -260,35 +297,29 @@ final class MatchSession {
         browser?.cancel()
         browser = nil
 
+        let key = UUID().uuidString
         let wire = MatchWire(NWConnection(to: endpoint, using: MatchWire.parameters()))
         outgoing = wire
         wire.onReady = { [weak self, weak wire] in
             guard let self, let wire, outgoing === wire else { return }
-            wire.send(.invite(id: id, name: me.displayName, token: token))
+            wire.send(.invite(id: id, name: me.displayName, token: token, key: key))
             link = .inviting(peer)
-            giveUp(on: wire, after: Self.answerTimeout, "\(peer.displayName) didn't answer.")
+            giveUp(on: wire, after: Self.answerTimeout, "\(peer.displayName) didn't answer. Both phones need the same version of Futz.")
         }
         wire.onFrame = { [weak self, weak wire] frame in
-            guard let self, let wire else { return }
-            if wire === self.wire {
-                heard(frame)
-            } else if outgoing === wire {
-                switch frame {
-                case .accept:
-                    outgoing = nil
-                    connected(wire, to: peer, invited: true)
-                case .decline: failed(wire, "\(peer.displayName) can't play just now.")
-                case .invite, .game: break
-                }
+            guard let self, let wire, outgoing === wire else { return }
+            switch frame {
+            case .accept:
+                outgoing = nil
+                opponentEndpoint = endpoint
+                connected(wire, to: peer, invited: true, key: key)
+            case .decline: failed(wire, "\(peer.displayName) can't play just now.")
+            default: break
             }
         }
         wire.onClose = { [weak self, weak wire] in
             guard let self, let wire else { return }
-            if wire === self.wire {
-                dropped()
-            } else {
-                failed(wire, link == .inviting(peer) ? "Lost touch with \(peer.displayName)." : Self.unreachable(peer))
-            }
+            failed(wire, link == .inviting(peer) ? "Lost touch with \(peer.displayName)." : Self.unreachable(peer))
         }
         giveUp(on: wire, after: Self.reachTimeout, Self.unreachable(peer))
         wire.start()
@@ -330,12 +361,15 @@ final class MatchSession {
         let wire = MatchWire(connection)
         arriving.append(wire)
         wire.onFrame = { [weak self, weak wire] frame in
-            guard let self, let wire else { return }
-            if wire === self.wire {
-                heard(frame)
-            } else if case let .invite(id, name, token) = frame, arriving.contains(where: { $0 === wire }) {
+            guard let self, let wire, arriving.contains(where: { $0 === wire }) else { return }
+            switch frame {
+            case let .invite(id, name, token, key):
                 arriving.removeAll { $0 === wire }
-                asked(Invitation(peer: MatchPeer(id: id, displayName: name), wire: wire), token: token)
+                asked(Invitation(peer: MatchPeer(id: id, displayName: name), key: key, wire: wire), token: token)
+            case let .resume(key, received):
+                arriving.removeAll { $0 === wire }
+                resumed(wire, key: key, received: received)
+            default: break
             }
         }
         wire.onClose = { [weak self, weak wire] in
@@ -345,7 +379,6 @@ final class MatchSession {
             if crossed?.wire === wire { crossed = nil }
             // They thought better of it.
             if invitation?.wire === wire { invitation = nil }
-            if wire === self.wire { dropped() }
         }
         wire.start()
     }
@@ -386,44 +419,183 @@ final class MatchSession {
         problem = nil
         link = .connecting(invitation.peer)
         invitation.wire.send(.accept)
-        connected(invitation.wire, to: invitation.peer, invited: false)
+        connected(invitation.wire, to: invitation.peer, invited: false, key: invitation.key)
     }
 
     // MARK: Connected
 
-    private func connected(_ wire: MatchWire, to peer: MatchPeer, invited: Bool) {
-        self.wire = wire
+    private func connected(_ wire: MatchWire, to peer: MatchPeer, invited: Bool, key: String) {
         self.invited = invited
-        stopLooking()
+        self.key = key
+        outbox = []
+        sent = 0
+        received = 0
+        stopInviting()
         nearby = []
         link = .connected(peer)
+        listener?.service = service
+        take(wire)
+        // A phone that locks itself while its player thinks drops out.
+        UIApplication.shared.isIdleTimerDisabled = true
+        heartbeat = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.beat)
+                guard !Task.isCancelled else { return }
+                self?.checkIn()
+            }
+        }
         onConnect?(peer)
     }
 
-    private func dropped() {
-        guard let peer = opponent else { return }
+    /// Talks to the opponent over `wire` from now on.
+    private func take(_ wire: MatchWire) {
+        if let old = self.wire, old !== wire { old.close() }
+        self.wire = wire
+        reconnecting = false
+        reconnection?.cancel()
+        lastHeard = .now
+        wire.onReady = nil
+        wire.onFrame = { [weak self, weak wire] frame in
+            guard let self, let wire, wire === self.wire else { return }
+            lastHeard = .now
+            switch frame {
+            case let .game(number, message):
+                // Sent again after reconnecting, but it had got here.
+                guard number == received + 1 else { return }
+                received = number
+                onMessage?(message)
+            case let .alive(received): outbox.removeAll { $0.number <= received }
+            case .bye: dropped()
+            case .invite, .accept, .decline, .resume, .resumed: break
+            }
+        }
+        wire.onClose = { [weak self, weak wire] in
+            guard let self, let wire, wire === self.wire else { return }
+            lost()
+        }
+    }
+
+    /// Every couple of seconds: tells the other phone this one's there, and
+    /// notices if it's gone quiet. (TCP alone can take minutes to, when
+    /// something sent is waiting to get through.)
+    private func checkIn() {
+        guard let wire else { return }
+        if lastHeard.duration(to: .now) > Self.longestSilence {
+            lost()
+        } else {
+            wire.send(.alive(received: received))
+        }
+    }
+
+    /// The connection went without a goodbye. The phone that invited opens
+    /// another, and each sends again whatever the other hasn't had.
+    private func lost() {
+        guard opponent != nil, !reconnecting else { return }
         wire?.close()
         wire = nil
+        reconnecting = true
+        reconnection?.cancel()
+        reconnection = Task { [weak self] in
+            let deadline = ContinuousClock.now + Self.reconnectTimeout
+            while !Task.isCancelled, ContinuousClock.now < deadline {
+                self?.reopen()
+                try? await Task.sleep(for: .seconds(5))
+            }
+            guard !Task.isCancelled else { return }
+            self?.dropped()
+        }
+    }
+
+    private func reopen() {
+        guard invited, let endpoint = opponentEndpoint else { return }
+        outgoing?.close()
+        let wire = MatchWire(NWConnection(to: endpoint, using: MatchWire.parameters()))
+        outgoing = wire
+        wire.onReady = { [weak self, weak wire] in
+            guard let self else { return }
+            wire?.send(.resume(key: key, received: received))
+        }
+        wire.onFrame = { [weak self, weak wire] frame in
+            guard let self, let wire, outgoing === wire else { return }
+            switch frame {
+            case let .resumed(received):
+                outgoing = nil
+                take(wire)
+                sendAgain(after: received)
+            // They've given up on the match.
+            case .bye: dropped()
+            default: break
+            }
+        }
+        wire.start()
+    }
+
+    /// The other phone's opened another connection for this match.
+    private func resumed(_ wire: MatchWire, key: String, received theirs: Int) {
+        guard opponent != nil, key == self.key else {
+            wire.close(after: .bye)
+            return
+        }
+        take(wire)
+        wire.send(.resumed(received: received))
+        sendAgain(after: theirs)
+    }
+
+    private func sendAgain(after received: Int) {
+        outbox.removeAll { $0.number <= received }
+        for (number, message) in outbox { wire?.send(.game(number: number, message: message)) }
+    }
+
+    /// Ends the connection for good, telling the other phone if it can.
+    private func hangUp() {
+        heartbeat?.cancel()
+        reconnection?.cancel()
+        reconnecting = false
+        wire?.close(after: .bye)
+        wire = nil
+        outbox = []
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
+
+    /// The opponent's gone.
+    private func dropped() {
+        guard let peer = opponent else { return }
+        hangUp()
+        stopLooking()
         link = .idle
         onDisconnect?(peer)
     }
 
+    /// Sends it now, or once reconnected.
     func send(_ message: MatchMessage) {
-        wire?.send(.game(message))
+        guard opponent != nil else { return }
+        sent += 1
+        outbox.append((sent, message))
+        wire?.send(.game(number: sent, message: message))
     }
 
-    private func heard(_ frame: MatchFrame) {
-        if case let .game(message) = frame { onMessage?(message) }
-    }
+    #if DEBUG
+    /// Loses the connection as going out of range does: nothing gets
+    /// through, and neither phone's told.
+    func debugSever() { wire?.severed = true }
+    #endif
 }
 
 /// What goes over a connection: the invitation, its answer, then the match's
 /// own messages.
 enum MatchFrame: Codable, Sendable {
-    case invite(id: String, name: String, token: UInt64)
+    case invite(id: String, name: String, token: UInt64, key: String)
     case accept
     case decline
-    case game(MatchMessage)
+    /// The match's messages, numbered from 1.
+    case game(number: Int, message: MatchMessage)
+    /// Still here, and has had messages up to `received`.
+    case alive(received: Int)
+    /// Reopening a lost connection, and the answer.
+    case resume(key: String, received: Int)
+    case resumed(received: Int)
+    /// Leaving for good.
+    case bye
 }
 
 /// A connection to another phone: each frame is JSON after its length (four
@@ -437,22 +609,20 @@ private final class MatchWire {
 
     private let connection: NWConnection
     private var closed = false
+    #if DEBUG
+    var severed = false
+    #endif
     private static let longestFrame = 1 << 20
 
     init(_ connection: NWConnection) {
         self.connection = connection
     }
 
-    /// TCP that notices within about 15 seconds when the other phone's gone,
-    /// over TLS. The key's in the app, so it keeps moves and names from
+    /// TCP over TLS. The key's in the app, so it keeps moves and names from
     /// casual listeners, not from someone who's taken Futz apart.
     static func parameters() -> NWParameters {
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
-        tcp.enableKeepalive = true
-        tcp.keepaliveIdle = 5
-        tcp.keepaliveInterval = 3
-        tcp.keepaliveCount = 3
 
         let tls = NWProtocolTLS.Options()
         let key = Data(SHA256.hash(data: Data("Futz: Head to Head".utf8)))
@@ -485,6 +655,9 @@ private final class MatchWire {
     }
 
     func send(_ frame: MatchFrame) {
+        #if DEBUG
+        if severed { return }
+        #endif
         guard let body = try? JSONEncoder().encode(frame) else { return }
         let length = withUnsafeBytes(of: UInt32(body.count).bigEndian) { Data($0) }
         connection.send(content: length + body, completion: .contentProcessed { _ in })
@@ -512,6 +685,9 @@ private final class MatchWire {
             }
             read(length) { [weak self] body in
                 guard let self else { return }
+                #if DEBUG
+                if severed { return }
+                #endif
                 if let frame = try? JSONDecoder().decode(MatchFrame.self, from: body) { onFrame?(frame) }
                 if !closed { receive() }
             }

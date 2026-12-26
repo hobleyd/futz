@@ -150,7 +150,7 @@ struct MatchLobbyView: View {
                 Text("Playing \(match.opponentName)")
                     .font(Workshop.didot(21, bold: true))
                     .foregroundStyle(Workshop.ash)
-                Text(match.isHost ? "You pick the games." : "\(match.opponentName) picks the games.")
+                Text(session.reconnecting ? "Reconnecting…" : match.isHost ? "You pick the games." : "\(match.opponentName) picks the games.")
                     .font(.subheadline)
                     .foregroundStyle(Workshop.smoke)
             }
