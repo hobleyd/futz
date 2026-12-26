@@ -13,7 +13,7 @@
 //! (what fits on the screen); without them it's a phone's worth.
 //! - `anagram.guess {word}`: `{result, game}`
 //! - `anagram.show_letter {row, col}`: shows the crossword's letter in that
-//!   cell, for a point a letter of the words through it
+//!   cell, for a point a blank square of the words through it
 //! - `anagram.next {cols?, rows?}`: once every word in the crossword's been
 //!   found, deals another puzzle of as many letters, carrying the score over
 //! - `anagram.give_up`: shows every word and ends the game, for a point for

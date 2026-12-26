@@ -33,11 +33,13 @@ struct CrosswordView: View {
 
     private var cells: [Int: Cell] {
         var cells: [Int: Cell] = [:]
+        let known = grid.knownSquares
         for entry in grid.entries {
+            let blanks = grid.blanks(in: entry, known: known)
             for (k, at) in entry.cells.enumerated() {
                 let key = at.row * grid.cols + at.col
                 var cell = cells[key] ?? Cell()
-                cell.cost += entry.length
+                cell.cost += blanks
                 if let word = entry.word {
                     cell.letter = Character(word[word.index(word.startIndex, offsetBy: k)].uppercased())
                     cell.found = cell.found || entry.found

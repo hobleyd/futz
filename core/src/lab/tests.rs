@@ -147,10 +147,13 @@ fn undo_and_restart() {
     assert_eq!(game.view().moves, 2);
     assert!(game.undo());
     assert_eq!(encode(&game.flasks), "a/cbb/a/bb");
+    assert_eq!(game.view().moves, 3, "an undo is a move too");
     game.restart();
     assert_eq!(encode(&game.flasks), "abb/cbb/a/");
+    assert_eq!(game.view().moves, 0);
     assert!(!game.view().can_undo);
     assert!(!game.undo());
+    assert_eq!(game.view().moves, 0, "nothing undone, nothing counted");
     assert!(game.pour(9, 0).is_err());
 }
 
@@ -159,9 +162,12 @@ fn a_rack_saves_and_loads() {
     let mut rng = Rng::seeded(2);
     let mut game = Game::deal("g".into(), Level::Assistant, &mut rng);
     let hint = game.hint();
+    assert_eq!((game.view().moves, game.hints), (1, 1), "a hint is a move");
     game.pour(hint.from.unwrap(), hint.to.unwrap()).unwrap();
+    assert_eq!(game.view().moves, 2);
     let back: Game = serde_json::from_str(&serde_json::to_string(&game).unwrap()).unwrap();
     assert_eq!(back.flasks, game.flasks);
     assert_eq!(back.pours, game.pours);
+    assert_eq!(back.moves(), 2);
     assert_eq!(back.level, Level::Assistant);
 }

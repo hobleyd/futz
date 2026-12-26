@@ -63,7 +63,7 @@ impl Core {
         if game.over() {
             db.record_result(GAME, &game.puzzle(), Some(game.level.id()), game.score() as f64, 0)?;
             if game.cleared() {
-                db.record_result(GAME, &game.puzzle(), Some(&cleared_category(game.level)), game.history.len() as f64, 0)?;
+                db.record_result(GAME, &game.puzzle(), Some(&cleared_category(game.level)), game.moves() as f64, 0)?;
             }
             db.clear(GAME)
         } else {

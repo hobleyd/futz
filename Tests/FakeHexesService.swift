@@ -8,6 +8,8 @@ final class FakeHexesService: HexesService, @unchecked Sendable {
     private let lock = NSLock()
     private var stacks: [[Int]]
     private var history: [[[Int]]] = []
+    /// Undos and the moves undone.
+    private var extraMoves = 0
     private var finished = false
     private let start: [[Int]]
     private(set) var moves: [(Int, Int)] = []
@@ -33,7 +35,7 @@ final class FakeHexesService: HexesService, @unchecked Sendable {
         let cleared = left == 0
         return HexesGame(id: "hex1", level: HexesLevel(id: "novice", name: "Novice", blurb: "", colours: 2, radius: 1, stacks: 3),
                          cells: Self.cells, stacks: stacks, clearAt: 10, score: total - left, total: total,
-                         moves: history.count, canUndo: !cleared && !finished && !history.isEmpty, cleared: cleared,
+                         moves: history.count + extraMoves, canUndo: !cleared && !finished && !history.isEmpty, cleared: cleared,
                          over: cleared || finished, stuck: !cleared && !finished && stacks.allSatisfy { !$0.isEmpty })
     }
 
@@ -82,7 +84,10 @@ final class FakeHexesService: HexesService, @unchecked Sendable {
 
     func undo() async throws -> HexesGame {
         lock.withLock {
-            if let last = history.popLast() { stacks = last }
+            if let last = history.popLast() {
+                stacks = last
+                extraMoves += 2
+            }
             return view()
         }
     }
@@ -91,6 +96,7 @@ final class FakeHexesService: HexesService, @unchecked Sendable {
         lock.withLock {
             stacks = start
             history = []
+            extraMoves = 0
             return view()
         }
     }

@@ -10,8 +10,8 @@
 //! - `lab.abandon`
 //!
 //! A solved rack is recorded and its save cleared. Its result keeps the
-//! number of pours in `seconds` (lower is better, like a time), so a level's
-//! `best_moves` is the fewest pours it's been solved in.
+//! number of moves (pours, undos and hints) in `seconds` (lower is better, like a time), so a level's
+//! `best_moves` is the fewest moves it's been solved in.
 
 use super::{arg, Core};
 use crate::error::{Error, Result};
@@ -53,7 +53,7 @@ impl Core {
     fn store_lab(&self, game: &Game) -> Result<()> {
         let db = self.db();
         if game.solved {
-            db.record_result(GAME, &game.puzzle(), Some(game.level.id()), game.pours.len() as f64, game.hints)?;
+            db.record_result(GAME, &game.puzzle(), Some(game.level.id()), game.moves() as f64, game.hints)?;
             db.clear(GAME)
         } else {
             db.save(GAME, &serde_json::to_string(game)?)

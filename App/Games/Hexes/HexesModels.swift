@@ -45,6 +45,7 @@ struct HexesGame: Codable, Equatable, Sendable {
     let score: Int
     /// Tiles dealt: the score for emptying the board.
     let total: Int
+    /// Moves and undos.
     let moves: Int
     let canUndo: Bool
     /// The board is empty.

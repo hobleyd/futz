@@ -216,7 +216,7 @@ struct LabGameView: View {
                 .font(.chalk(17))
                 .foregroundStyle(Color.labGlow)
             if let game = store.game {
-                Text("\(game.moves) pour\(game.moves == 1 ? "" : "s")\(game.hints > 0 ? " · \(game.hints) hint\(game.hints == 1 ? "" : "s")" : "")")
+                Text("\(game.moves) move\(game.moves == 1 ? "" : "s")\(game.hints > 0 ? " · \(game.hints) hint\(game.hints == 1 ? "" : "s")" : "")")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .contentTransition(.numericText())
@@ -438,7 +438,7 @@ private struct SolvedCard: View {
                 Image(systemName: "bolt.fill").foregroundStyle(.yellow)
             }
             .shadow(color: Color.labGlow.opacity(0.6), radius: 10)
-            Text("Sorted in \(game.moves) pours · \(game.hints == 0 ? "no hints" : "\(game.hints) hint\(game.hints == 1 ? "" : "s")")")
+            Text("Sorted in \(game.moves) move\(game.moves == 1 ? "" : "s") · \(game.hints == 0 ? "no hints" : "\(game.hints) hint\(game.hints == 1 ? "" : "s")")")
                 .font(.subheadline.monospacedDigit())
                 .foregroundStyle(.secondary)
             if actions {

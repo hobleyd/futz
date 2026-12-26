@@ -33,6 +33,7 @@ struct LabGame: Codable, Equatable, Sendable {
     let capacity: Int
     /// Flasks full of one reagent: sealed.
     let complete: [Bool]
+    /// Pours, undos and hints.
     let moves: Int
     let hints: Int
     let canUndo: Bool

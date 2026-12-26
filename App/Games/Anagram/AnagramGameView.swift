@@ -394,7 +394,7 @@ private struct WordCell: View {
 }
 
 /// The arrow: press it, then tap a square in the crossword to see its letter,
-/// for a point a letter of the words through it. It stays down until you've
+/// for a point a blank square of the words through it. It stays down until you've
 /// picked one, or press it again.
 private struct LetterPicker: View {
     let active: Bool
@@ -423,7 +423,7 @@ private struct LetterPicker: View {
         .sensoryFeedback(.selection, trigger: active)
         .accessibilityLabel("Show a letter")
         .accessibilityValue(active ? "On" : "Off")
-        .accessibilityHint("Then tap a square in the crossword to see its letter, for a point a letter of the words through it")
+        .accessibilityHint("Then tap a square in the crossword to see its letter, for a point a blank square of the words through it")
     }
 }
 

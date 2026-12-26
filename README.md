@@ -52,7 +52,7 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
 - **The words that don't fit are listed below it**, "off the shelf": shortest first, a dash per
   letter until you find it. A word you find scrolls into view and lights up.
 - **Stuck?** Press the arrow beside the off-the-shelf bar, then tap a blank square in the
-  crossword to see its letter. It costs a point for each letter of the word it's in, or of both
+  crossword to see its letter. It costs a point for each square still blank in the word it's in, or in both
   words where two cross: each blank square shows its cost while the arrow's down.
 - **Scoring:** a word scores a point a letter, or two a letter if it's off the shelf. Each length
   keeps your best game's score.
@@ -80,7 +80,8 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
 - **Hints** show which flask to pour into which. Follow them and they keep to one plan, so
   they finish the rack. If you've poured yourself into a dead end, the hint says how many
   pours to take back (and does it for you). Undo as often as you like, or restart.
-- Each level counts the racks you've solved, how many without hints, and your fewest pours.
+- Each level counts the racks you've solved, how many without hints, and your fewest moves.
+  Every pour, undo and hint counts as a move.
 
 ## Toy Blocks
 
@@ -127,7 +128,7 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
 - **Each colour is a gem with a symbol** on the top tile, so they can be told apart without
   telling colours apart. Undo as often as you like, or restart.
 - Each level counts the games played and the boards cleared, with your best score and the fewest
-  moves you've cleared one in.
+  moves you've cleared one in. An undo counts as a move, and so does the move it takes back.
 
 ## Head to Head
 

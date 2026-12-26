@@ -152,6 +152,7 @@ fn a_game_scores_a_point_a_tile_and_undoes() {
     assert_eq!(g.stacks, stacks);
     assert_eq!(g.score(), 0);
     assert!(!g.undo(), "nothing left to undo");
+    assert_eq!(g.view().moves, 2, "the move and the undo");
 
     g.play(4, 9).unwrap();
     assert!(g.play(4, 9).unwrap().is_none(), "nothing there now");

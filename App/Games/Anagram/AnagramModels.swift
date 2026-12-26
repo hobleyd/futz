@@ -66,10 +66,24 @@ struct AnagramGame: Codable, Equatable, Sendable {
         let entries: [Entry]
         let shown: [Shown]
 
-        /// What showing the letter at (row, col) costs: the lengths of the
-        /// words through it, added up (as core/src/anagram/game.rs works it out).
+        /// What showing the letter at (row, col) costs: the squares still
+        /// blank in each word through it, added up (as core/src/anagram/game.rs
+        /// works it out).
         func cost(row: Int, col: Int) -> Int {
-            entries.filter { $0.cells.contains { $0 == (row, col) } }.map(\.length).reduce(0, +)
+            let known = knownSquares
+            return entries.filter { $0.cells.contains { $0 == (row, col) } }
+                .map { blanks(in: $0, known: known) }.reduce(0, +)
+        }
+
+        /// The squares with a letter showing, each as row * cols + col.
+        var knownSquares: Set<Int> {
+            Set(entries.filter { $0.word != nil }.flatMap(\.cells).map { $0.row * cols + $0.col }
+                + shown.map { $0.row * cols + $0.col })
+        }
+
+        /// How many of `entry`'s squares aren't in `known`.
+        func blanks(in entry: Entry, known: Set<Int>) -> Int {
+            entry.cells.filter { !known.contains($0.row * cols + $0.col) }.count
         }
     }
     let id: String
@@ -86,8 +100,8 @@ struct AnagramGame: Codable, Equatable, Sendable {
     let gridFound: Int
     let gridTotal: Int
     /// The game's: what's carried over plus this puzzle's. Can go below
-    /// nothing: each letter shown costs a point a letter of the words
-    /// through it, and giving up a point a blank square.
+    /// nothing: each letter shown costs a point a blank square of the
+    /// words through it, and giving up a point a blank square.
     let score: Int
     /// The score from the puzzles completed before this one.
     let carried: Int

@@ -135,6 +135,8 @@ final class EngineContractTests: XCTestCase {
         XCTAssertEqual(shown.score, -game.grid.cost(row: first.row, col: first.col))
         XCTAssertGreaterThanOrEqual(game.grid.cost(row: first.row, col: first.col), 6, "at least the longest word")
         XCTAssertEqual(shown.grid.shown.map(\.letter).count, 1)
+        let next = try await anagrams.showLetter(row: first.row, col: first.col + 1)
+        XCTAssertEqual(next.score, shown.score - shown.grid.cost(row: first.row, col: first.col + 1), "only blank squares are charged")
 
         let miss = try await anagrams.guess("qqq")
         XCTAssertEqual(miss.result, .notTheLetters)
@@ -143,7 +145,7 @@ final class EngineContractTests: XCTestCase {
         let over = try await anagrams.giveUp()
         XCTAssertTrue(over.finished)
         XCTAssertFalse(over.completed)
-        XCTAssertEqual(over.score, shown.score - over.blanks)
+        XCTAssertEqual(over.score, next.score - over.blanks)
         XCTAssertNotNil(over.sourceWord)
         XCTAssertTrue(over.words.allSatisfy { $0.word != nil })
 
@@ -240,6 +242,7 @@ final class EngineContractTests: XCTestCase {
         XCTAssertEqual(out.game.moves, 1)
         let undone = try await hexes.undo()
         XCTAssertEqual(undone.stacks, game.stacks)
+        XCTAssertEqual(undone.moves, 2, "the undo counts too")
         let refused = try await hexes.move(from: to, to: from)
         XCTAssertNil(refused.move)
 

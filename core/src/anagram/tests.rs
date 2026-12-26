@@ -115,7 +115,7 @@ fn words_score_a_point_a_letter_or_two_off_the_grid() {
 }
 
 #[test]
-fn showing_a_letter_costs_the_letters_of_its_words() {
+fn showing_a_letter_costs_the_blank_squares_of_its_words() {
     let mut rng = Rng::seeded(7);
     let mut game = Game::dealt("x".into(), "plates", dictionary(), &mut rng);
     game.lay_out(Limits::default(), &mut rng);
@@ -140,8 +140,8 @@ fn showing_a_letter_costs_the_letters_of_its_words() {
     game.show_letter(lone.0, lone.1).unwrap();
     assert_eq!(game.score(), -cost, "showing it again is free");
     game.show_letter(crossing.0, crossing.1).unwrap();
-    let cost = cost + (first.word.len() + down) as i64;
-    assert_eq!(game.score(), -cost);
+    let cost = cost + (first.word.len() - 1 + down) as i64;
+    assert_eq!(game.score(), -cost, "the square already showing isn't charged for");
     let view = game.view();
     assert_eq!(view.grid.shown.len(), 2);
     let k = first.cells().position(|at| at == lone).unwrap();
@@ -151,6 +151,17 @@ fn showing_a_letter_costs_the_letters_of_its_words() {
     let other = first.cells().find(|&at| at != lone && at != crossing).unwrap();
     game.show_letter(other.0, other.1).unwrap();
     assert_eq!(game.score(), first.word.len() as i64 - cost, "a letter you've found is free");
+
+    // A word crossing it has one square fewer to pay for.
+    let across = game.grid.placements.iter().find(|p| p.word != first.word && p.cells().any(|c| c == crossing)).unwrap().clone();
+    let blank = across.cells().find(|&at| at != crossing && through(&game, at) == 1).expect("a square of its own");
+    assert_eq!(game.letter_cost(blank.0, blank.1), down - across.cells().filter(|&at| first.cells().any(|c| c == at)).count());
+
+    // A save from before the prices were kept charges the words' full lengths.
+    let mut old = serde_json::to_value(&game).unwrap();
+    old.as_object_mut().unwrap().remove("paid");
+    let old: Game = serde_json::from_value(old).unwrap();
+    assert_eq!(old.score(), first.word.len() as i64 - cost - 1);
 
     assert!(game.show_letter(game.grid.rows + 3, 0).is_err(), "off the grid");
     game.give_up();

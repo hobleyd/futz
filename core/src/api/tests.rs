@@ -260,11 +260,11 @@ fn lab_undo_restart_and_errors() {
     call(&core, "lab.new", json!({ "level": "chemist" }));
     let hint = call(&core, "lab.hint", json!({}))["hint"].clone();
     let after = call(&core, "lab.pour", json!({ "from": hint["from"], "to": hint["to"] }))["game"].clone();
-    assert_eq!(after["moves"], 1);
+    assert_eq!(after["moves"], 2, "the hint and the pour");
     assert_eq!(after["hints"], 1);
     assert_eq!(after["can_undo"], true);
     let undone = call(&core, "lab.undo", json!({}));
-    assert_eq!(undone["moves"], 0);
+    assert_eq!(undone["moves"], 3);
     call(&core, "lab.pour", json!({ "from": hint["from"], "to": hint["to"] }));
     let restarted = call(&core, "lab.restart", json!({}));
     assert_eq!(restarted["flasks"], undone["flasks"]);

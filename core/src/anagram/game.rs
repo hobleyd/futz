@@ -6,15 +6,15 @@
 //! goes on to another with the score so far carried over. Giving up ends the
 //! game, for a point for each blank square left in the crossword. A word
 //! scores a point a letter, or two a letter if it isn't in the crossword.
-//! Showing a letter in the crossword costs a point for each letter of the
-//! words through it (both, where two cross).
+//! Showing a letter in the crossword costs a point for each square still blank
+//! in the words through it (both, where two cross).
 //!
 //! In a match (`versus`), two phones play the same puzzle at once. A word
 //! the other player finds first is `taken`: it fills in here, scores for
 //! them, and can't be found here. Letters can't be shown, and giving up
 //! (ending the match) costs nothing, so the score is the words alone.
 
-use super::crossword::{lay_out, Crossword, Limits};
+use super::crossword::{lay_out, Crossword, Limits, Placement};
 use super::dictionary::{letter_counts, makes, Dictionary};
 use super::MIN_WORD;
 use crate::error::{Error, Result};
@@ -51,6 +51,10 @@ pub struct Game {
     /// Crossword cells (row, col) whose letter the player asked to see.
     #[serde(default)]
     pub shown: Vec<(usize, usize)>,
+    /// What each of `shown` cost when it was shown. Letters shown before
+    /// this was kept have no entry, so it lines up with the end of `shown`.
+    #[serde(default)]
+    pub paid: Vec<usize>,
     /// The score from the puzzles completed before this one in the game.
     #[serde(default)]
     pub carried: i64,
@@ -187,6 +191,7 @@ impl Game {
             revealed: false,
             grid: Crossword::default(),
             shown: Vec::new(),
+            paid: Vec::new(),
             carried: 0,
             cleared: 0,
             versus: false,
@@ -228,6 +233,7 @@ impl Game {
             revealed: false,
             grid: Crossword::default(),
             shown: Vec::new(),
+            paid: Vec::new(),
             carried: 0,
             cleared: 0,
             versus: false,
@@ -269,7 +275,10 @@ impl Game {
     /// the letters shown and, once given up, the squares left blank.
     pub fn score(&self) -> i64 {
         let words: usize = self.found.iter().map(|w| self.points(w)).sum();
-        let shown: usize = self.shown.iter().map(|&(row, col)| self.letter_cost(row, col)).sum();
+        // Letters from before `paid` was kept cost their words' whole lengths.
+        let unpriced = self.shown.len().saturating_sub(self.paid.len());
+        let old: usize = self.shown[..unpriced].iter().flat_map(|&(row, col)| self.through(row, col)).map(|p| p.word.len()).sum();
+        let shown = old + self.paid.iter().sum::<usize>();
         let blanks = if self.revealed && !self.versus { self.blanks() } else { 0 };
         self.carried + words as i64 - shown as i64 - blanks as i64
     }
@@ -285,13 +294,23 @@ impl Game {
         let mut cells: Vec<(usize, usize)> = self.grid.placements.iter().flat_map(|p| p.cells()).collect();
         cells.sort_unstable();
         cells.dedup();
-        cells.into_iter().filter(|&(row, col)| !self.known(row, col) && !self.shown.contains(&(row, col))).count()
+        cells.into_iter().filter(|&at| self.blank(at)).count()
     }
 
-    /// What showing the letter at (row, col) costs: the lengths of the words
-    /// through it, added up.
+    /// Whether the square has no letter showing.
+    fn blank(&self, at: (usize, usize)) -> bool {
+        !self.known(at.0, at.1) && !self.shown.contains(&at)
+    }
+
+    /// The crossword's words through (row, col).
+    fn through(&self, row: usize, col: usize) -> impl Iterator<Item = &Placement> {
+        self.grid.placements.iter().filter(move |p| p.cells().any(|at| at == (row, col)))
+    }
+
+    /// What showing the letter at (row, col) costs now: the squares still
+    /// blank in each word through it, added up.
     pub fn letter_cost(&self, row: usize, col: usize) -> usize {
-        self.grid.placements.iter().filter(|p| p.cells().any(|at| at == (row, col))).map(|p| p.word.len()).sum()
+        self.through(row, col).map(|p| p.cells().filter(|&at| self.blank(at)).count()).sum()
     }
 
     /// The crossword's letter at (row, col), if there's one there.
@@ -318,7 +337,8 @@ impl Game {
         if self.letter_at(row, col).is_none() {
             return Err(Error::new("There's no letter there."));
         }
-        if !self.known(row, col) && !self.shown.contains(&(row, col)) {
+        if self.blank((row, col)) {
+            self.paid.push(self.letter_cost(row, col));
             self.shown.push((row, col));
         }
         Ok(())

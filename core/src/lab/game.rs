@@ -32,6 +32,10 @@ pub struct Game {
     /// Pours made, in order (undo takes the last one back).
     pub pours: Vec<Pour>,
     pub hints: u32,
+    /// Moves that aren't in `pours`: each hint, each undo, and the pours
+    /// undone. Undoing doesn't take a move off the count, it adds one.
+    #[serde(default)]
+    pub extra_moves: usize,
     pub solved: bool,
     /// The pours the last hint's solution has left, from `plan_at`. While
     /// the player follows it, hints keep to it, so following them can't go
@@ -62,6 +66,7 @@ pub struct GameView {
     pub capacity: usize,
     /// Flasks full of one reagent.
     pub complete: Vec<bool>,
+    /// Pours, undos and hints, since the rack was dealt or restarted.
     pub moves: usize,
     pub hints: u32,
     pub can_undo: bool,
@@ -91,6 +96,7 @@ impl Game {
             flasks: rack,
             pours: Vec::new(),
             hints: 0,
+            extra_moves: 0,
             solved: false,
             plan: Vec::new(),
             plan_at: Vec::new(),
@@ -126,12 +132,24 @@ impl Game {
         Ok(count)
     }
 
+    /// Every pour, undo and hint counts as a move.
+    pub fn moves(&self) -> usize {
+        self.pours.len() + self.extra_moves
+    }
+
+    fn count_hint(&mut self) {
+        self.hints += 1;
+        self.extra_moves += 1;
+    }
+
+    /// Takes the last pour back. That's another move, and the pour still counts.
     pub fn undo(&mut self) -> bool {
         if self.solved {
             return false;
         }
         let Some(p) = self.pours.pop() else { return false };
         flasks::move_layers(&mut self.flasks, p.to, p.from, p.count);
+        self.extra_moves += 2;
         true
     }
 
@@ -139,19 +157,20 @@ impl Game {
         if !self.solved {
             self.flasks = self.start.clone();
             self.pours.clear();
+            self.extra_moves = 0;
         }
     }
 
     /// The next pour towards a solution; or, if there's none from here, how
-    /// many pours to take back to where there is. Counts as a hint unless
-    /// the solver gave up.
+    /// many pours to take back to where there is. Counts as a hint, and a
+    /// move, unless the solver gave up.
     pub fn hint(&mut self) -> Hint {
         let none = Hint { kind: "unknown", from: None, to: None, undo: None };
         if self.solved {
             return none;
         }
         if let Some(&(from, to)) = self.plan.first().filter(|_| self.plan_at == self.flasks) {
-            self.hints += 1;
+            self.count_hint();
             return Hint { kind: "pour", from: Some(from), to: Some(to), undo: None };
         }
         let mut rack = self.flasks.clone();
@@ -176,7 +195,7 @@ impl Game {
             }
         };
         if hint.kind != "unknown" {
-            self.hints += 1;
+            self.count_hint();
         }
         hint
     }
@@ -188,7 +207,7 @@ impl Game {
             flasks: self.flasks.clone(),
             capacity: CAPACITY,
             complete: self.flasks.iter().map(|f| complete(f)).collect(),
-            moves: self.pours.len(),
+            moves: self.moves(),
             hints: self.hints,
             can_undo: !self.solved && !self.pours.is_empty(),
             solved: self.solved,

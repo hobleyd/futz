@@ -31,7 +31,7 @@ struct LabHomeView: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("Back to the bench").font(.headline)
-                                    Text("\(game.level.name) · \(game.moves) pour\(game.moves == 1 ? "" : "s") so far")
+                                    Text("\(game.level.name) · \(game.moves) move\(game.moves == 1 ? "" : "s") so far")
                                         .font(.subheadline)
                                         .foregroundStyle(.secondary)
                                 }
@@ -117,7 +117,7 @@ private struct LevelRow: View {
     private var stats: String {
         var parts = ["\(entry.solved) solved"]
         if entry.clean > 0 { parts.append("\(entry.clean) without hints") }
-        if let best = entry.bestMoves { parts.append("best \(best) pours") }
+        if let best = entry.bestMoves { parts.append("best \(best) moves") }
         return parts.joined(separator: " · ")
     }
 }

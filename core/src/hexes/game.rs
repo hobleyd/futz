@@ -16,6 +16,10 @@ pub struct Game {
     pub stacks: Vec<Stack>,
     /// The board before each move, in order (undo goes back to the last).
     pub history: Vec<Vec<Stack>>,
+    /// Moves that aren't in `history`: each undo, and the moves undone.
+    /// Undoing doesn't take a move off the count, it adds one.
+    #[serde(default)]
+    pub extra_moves: usize,
     /// Ended by the player before the board was empty.
     pub finished: bool,
 }
@@ -33,6 +37,7 @@ pub struct GameView {
     pub score: usize,
     /// Tiles on the board as dealt: the score for emptying it.
     pub total: usize,
+    /// Moves and undos, since the board was dealt or restarted.
     pub moves: usize,
     pub can_undo: bool,
     /// The board is empty.
@@ -56,7 +61,7 @@ impl Game {
     }
 
     pub fn from_board(id: String, level: Level, stacks: Vec<Stack>) -> Game {
-        Game { id, level, start: stacks.clone(), stacks, history: Vec::new(), finished: false }
+        Game { id, level, start: stacks.clone(), stacks, history: Vec::new(), extra_moves: 0, finished: false }
     }
 
     /// The board as dealt, as text (what the results and dealt lists keep).
@@ -98,12 +103,19 @@ impl Game {
         Ok(out)
     }
 
+    /// Every move and undo counts as a move.
+    pub fn moves(&self) -> usize {
+        self.history.len() + self.extra_moves
+    }
+
+    /// Takes the last move back. That's another move, and the one undone still counts.
     pub fn undo(&mut self) -> bool {
         if self.over() {
             return false;
         }
         let Some(before) = self.history.pop() else { return false };
         self.stacks = before;
+        self.extra_moves += 2;
         true
     }
 
@@ -111,6 +123,7 @@ impl Game {
         if !self.over() {
             self.stacks = self.start.clone();
             self.history.clear();
+            self.extra_moves = 0;
         }
     }
 
@@ -128,7 +141,7 @@ impl Game {
             clear_at: CLEAR_AT,
             score: self.score(),
             total: tiles(&self.start),
-            moves: self.history.len(),
+            moves: self.moves(),
             can_undo: !self.over() && !self.history.is_empty(),
             cleared: self.cleared(),
             over: self.over(),
