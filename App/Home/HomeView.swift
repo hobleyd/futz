@@ -159,14 +159,14 @@ struct HomeView: View {
                     BusHomeView(store: bus, navigator: navigator)
                 case .busGame:
                     BusGameView(store: bus)
-                case .match:
-                    MatchLobbyView(match: match, navigator: navigator)
-                case .matchGame:
-                    MatchGameView(match: match, navigator: navigator)
                 case .arrows:
                     ArrowsHomeView(store: arrows, navigator: navigator)
                 case .arrowsGame:
                     ArrowsGameView(store: arrows)
+                case .match:
+                    MatchLobbyView(match: match, navigator: navigator)
+                case .matchGame:
+                    MatchGameView(match: match, navigator: navigator)
                 }
             }
             // Out of head to head: stop looking for phones, and drop the match.
@@ -239,10 +239,6 @@ extension HomeView {
             await debugMatch(arg, env: env)
             return
         }
-        if let arg = env["FUTZ_DEBUG_BUS"] {
-            let started = arg == "resume" ? bus.inProgress != nil : arg == "list" ? false : await bus.start(arg)
-            navigator.path = started ? [.bus, .busGame] : [.bus]
-            for _ in 0..<(Int(env["FUTZ_DEBUG_BUS_MOVES"] ?? "") ?? 0) {
         if let level = env["FUTZ_DEBUG_ARROWS"] {
             let started = level != "list" ? await arrows.start(level: level) : false
             navigator.path = started ? [.arrows, .arrowsGame] : [.arrows]
@@ -256,6 +252,10 @@ extension HomeView {
             }
             return
         }
+        if let arg = env["FUTZ_DEBUG_BUS"] {
+            let started = arg == "resume" ? bus.inProgress != nil : arg == "list" ? false : await bus.start(arg)
+            navigator.path = started ? [.bus, .busGame] : [.bus]
+            for _ in 0..<(Int(env["FUTZ_DEBUG_BUS_MOVES"] ?? "") ?? 0) {
                 guard let game = bus.game, !game.over else { break }
                 let fronts = game.queues.compactMap(\.people.first)
                 let heads = game.lanes.compactMap(\.first)
