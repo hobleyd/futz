@@ -1,10 +1,27 @@
 import Foundation
 
-/// Bus Stop's front page (`bus.catalog`).
+/// Where a game can start (core/src/bus/mod.rs); it goes up from there.
+struct BusStart: Codable, Hashable, Identifiable, Sendable {
+    let id: String
+    let name: String
+    let blurb: String
+    /// The first level, and what's in it.
+    let level: Int
+    let colours: Int
+    let buses: Int
+}
+
+/// Bus Stop's front page (`bus.catalog`): where to start, and how you've done.
 struct BusCatalog: Codable, Equatable, Sendable {
-    let played: Int
-    /// The furthest level reached in a finished game.
-    let best: Int?
+    struct Entry: Codable, Hashable, Identifiable, Sendable {
+        let start: BusStart
+        /// Games finished.
+        let played: Int
+        /// The furthest level reached in one.
+        let best: Int?
+        var id: String { start.id }
+    }
+    let starts: [Entry]
     let inProgress: Bool
 }
 
@@ -25,6 +42,7 @@ struct BusQueue: Codable, Equatable, Sendable {
 /// A game (core/src/bus/game.rs).
 struct BusGame: Codable, Equatable, Sendable {
     let id: String
+    let start: BusStart
     let level: Int
     let seats: Int
     let queues: [BusQueue]
@@ -52,7 +70,6 @@ struct BusSendResult: Codable, Equatable, Sendable {
     /// It finished the level: `game` is at the start of the next.
     let cleared: Bool
     let game: BusGame
-    let best: Int?
 }
 
 /// The street as it's drawn. The engine answers a move all at once; the scene
@@ -76,8 +93,9 @@ struct BusScene: Equatable, Sendable {
         enum Place: Equatable, Sendable {
             case depot(lane: Int, depth: Int)
             case stop(Int)
-            /// Sent to this stop, which the bus before it hasn't been seen to leave.
-            case waiting(stop: Int)
+            /// Sent to this stop, which the bus before it hasn't been seen to
+            /// leave: at the mouth of its lane, ready to go.
+            case waiting(stop: Int, lane: Int)
             case gone
         }
         let id: Int
@@ -90,6 +108,8 @@ struct BusScene: Equatable, Sendable {
     let seats: Int
     let lanes: Int
     let stops: Int
+    /// The most buses in a lane at the start.
+    let depth: Int
     var people: [Person]
     var buses: [Bus]
     var carried: Int
@@ -101,6 +121,7 @@ struct BusScene: Equatable, Sendable {
         seats = game.seats
         lanes = game.lanes.count
         stops = game.stops.count
+        depth = game.lanes.map(\.count).max() ?? 0
         carried = game.carried
         people = game.queues.enumerated().flatMap { q, queue in
             queue.people.enumerated().map { i, colour in
@@ -115,6 +136,15 @@ struct BusScene: Equatable, Sendable {
         }
         // One order whatever's where, so a bus keeps its place among the views.
         buses.sort { $0.id < $1.id }
+    }
+
+    /// The buses waiting at the mouth of a lane, first sent first.
+    func waitingBuses(lane: Int) -> [Int] {
+        line.filter { id in
+            buses.contains { bus in
+                if bus.id == id, case .waiting(_, lane) = bus.place { true } else { false }
+            }
+        }
     }
 
     /// Buses still to leave.
@@ -135,7 +165,7 @@ struct BusScene: Equatable, Sendable {
         case .sent:
             guard case let .depot(lane, _) = buses[b].place else { return }
             if buses.contains(where: { $0.place == .stop(step.stop) }) {
-                buses[b].place = .waiting(stop: step.stop)
+                buses[b].place = .waiting(stop: step.stop, lane: lane)
                 line.append(step.bus)
             } else {
                 buses[b].place = .stop(step.stop)
@@ -154,7 +184,9 @@ struct BusScene: Equatable, Sendable {
             buses[b].place = .gone
             people.removeAll { $0.place == .aboard(stop: step.stop) }
             // The next bus waiting for the stop pulls in.
-            if let next = buses.indices.filter({ buses[$0].place == .waiting(stop: step.stop) })
+            if let next = buses.indices.filter({ i in
+                if case .waiting(step.stop, _) = buses[i].place { true } else { false }
+            })
                 .min(by: { (line.firstIndex(of: buses[$0].id) ?? 0) < (line.firstIndex(of: buses[$1].id) ?? 0) }) {
                 buses[next].place = .stop(step.stop)
                 line.removeAll { $0 == buses[next].id }

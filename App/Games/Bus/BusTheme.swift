@@ -41,67 +41,84 @@ enum Street {
     }
 }
 
-/// A bus from the side: a window for each seat, with whoever's aboard in it.
-/// Drawn at one size; scale it to fit.
+/// A bus from above, facing right: a glass roof over each seat, showing
+/// who's aboard, and its symbol up by the driver. Drawn at one size; scale
+/// and turn it to fit.
 struct BusFigure: View {
     let colour: Int
     let aboard: Int
     let seats: Int
+    /// Which way it'll be turned, so the symbol can be kept upright.
+    var heading = 0.0
+    var braking = false
+    var indicating = false
 
-    static let size = CGSize(width: 120, height: 64)
+    static let size = CGSize(width: 116, height: 48)
+    /// From the front axle to the back.
+    static let wheelbase: CGFloat = 66
 
     var body: some View {
         let livery = Livery.of(colour)
-        ZStack(alignment: .topLeading) {
-            // Wheels
-            ForEach([24.0, 94.0], id: \.self) { x in
-                Circle().fill(Street.blind)
-                    .overlay(Circle().fill(Color(white: 0.75)).padding(5))
-                    .frame(width: 19, height: 19)
-                    .offset(x: x - 9.5, y: 45)
+        let edge = livery.color.mix(with: .black, by: 0.4)
+        ZStack {
+            // Mirrors, out in front.
+            ForEach([-1.0, 1.0], id: \.self) { side in
+                Capsule().fill(Street.blind).frame(width: 5, height: 9).offset(x: 48, y: side * 25)
             }
-            UnevenRoundedRectangle(topLeadingRadius: 9, bottomLeadingRadius: 5, bottomTrailingRadius: 7, topTrailingRadius: 13)
-                .fill(LinearGradient(colors: [livery.color.mix(with: .white, by: 0.18), livery.color, livery.color.mix(with: .black, by: 0.18)],
+            UnevenRoundedRectangle(topLeadingRadius: 6, bottomLeadingRadius: 6, bottomTrailingRadius: 13, topTrailingRadius: 13)
+                .fill(LinearGradient(colors: [livery.color.mix(with: .white, by: 0.16), livery.color, livery.color.mix(with: .black, by: 0.14)],
                                      startPoint: .top, endPoint: .bottom))
-                .stroke(Color.black.opacity(0.35), lineWidth: 1)
-                .frame(width: 120, height: 54)
-            HStack(spacing: 3) {
-                ForEach(0..<seats, id: \.self) { seat in window(taken: seat < aboard, livery) }
+                .stroke(edge, lineWidth: 1.2)
+            // The windscreen
+            UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3, bottomTrailingRadius: 9, topTrailingRadius: 9)
+                .fill(LinearGradient(colors: [Color(red: 0.80, green: 0.92, blue: 0.98), Color(red: 0.45, green: 0.60, blue: 0.72)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .frame(width: 11, height: 38)
+                .offset(x: 48)
+            HStack(spacing: 2.5) {
+                ForEach(0..<seats, id: \.self) { seat in roof(taken: seat < aboard, seat: seat, livery) }
             }
-            .frame(width: 92, height: 23)
-            .offset(x: 6, y: 7)
-            // The windscreen, at the front.
-            UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 2, bottomTrailingRadius: 3, topTrailingRadius: 9)
-                .fill(Color(red: 0.78, green: 0.90, blue: 0.96))
-                .frame(width: 15, height: 27)
-                .offset(x: 102, y: 7)
-            Capsule().fill(.white.opacity(0.55)).frame(width: 34, height: 2.5).offset(x: 8, y: 40)
-            Capsule().fill(.white.opacity(0.55)).frame(width: 34, height: 2.5).offset(x: 72, y: 40)
+            .frame(width: 70, height: 32)
+            .offset(x: -18)
             Image(systemName: livery.symbol)
-                .font(.system(size: 16, weight: .bold))
+                .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(livery.ink)
-                .frame(width: 24, height: 20)
-                .offset(x: 45, y: 32)
-            Circle().fill(Color(red: 1, green: 0.95, blue: 0.7)).frame(width: 6, height: 6).offset(x: 111, y: 41)
+                .frame(width: 24, height: 24)
+                .rotationEffect(.radians(-heading))
+                .offset(x: 29.5)
+            lights
         }
-        .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
+        .frame(width: Self.size.width, height: Self.size.height)
     }
 
-    private func window(taken: Bool, _ livery: Livery) -> some View {
-        RoundedRectangle(cornerRadius: 3)
-            .fill(taken ? Color(red: 1.0, green: 0.95, blue: 0.80) : Color(red: 0.24, green: 0.30, blue: 0.38))
-            .overlay(alignment: .bottom) {
+    private var lights: some View {
+        ForEach([-1.0, 1.0], id: \.self) { side in
+            Capsule().fill(Color(red: 1, green: 0.96, blue: 0.75)).frame(width: 4, height: 8).offset(x: 55, y: side * 14)
+            Capsule().fill(braking ? Color(red: 1, green: 0.18, blue: 0.12) : Color(red: 0.45, green: 0.05, blue: 0.05))
+                .frame(width: 4, height: 9)
+                .shadow(color: braking ? .red : .clear, radius: 5)
+                .offset(x: -56, y: side * 14)
+            if indicating {
+                ForEach([-1.0, 1.0], id: \.self) { end in
+                    Circle().fill(Color(red: 1, green: 0.68, blue: 0.1)).frame(width: 7, height: 7).offset(x: end * 52, y: side * 21)
+                }
+            }
+        }
+    }
+
+    private func roof(taken: Bool, seat: Int, _ livery: Livery) -> some View {
+        RoundedRectangle(cornerRadius: 4)
+            .fill(taken ? Color(red: 1.0, green: 0.95, blue: 0.80) : Color(red: 0.20, green: 0.25, blue: 0.32))
+            .overlay {
                 if taken {
-                    VStack(spacing: -1) {
-                        Circle().fill(PersonFigure.skin[1]).frame(width: 9, height: 9)
-                        UnevenRoundedRectangle(topLeadingRadius: 5, topTrailingRadius: 5)
-                            .fill(livery.color.mix(with: .black, by: 0.1))
-                            .frame(width: 15, height: 7)
+                    // Shoulders and the top of a head
+                    ZStack {
+                        Capsule().fill(livery.color).stroke(livery.color.mix(with: .black, by: 0.35), lineWidth: 0.8).frame(width: 9, height: 23)
+                        Circle().fill(PersonFigure.hair[(seat * 2 + colour) % PersonFigure.hair.count]).frame(width: 12, height: 12)
                     }
                     .transition(.scale.combined(with: .opacity))
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 3))
     }
 }
 
@@ -116,7 +133,7 @@ struct PersonFigure: View {
         Color(red: 0.99, green: 0.86, blue: 0.75), Color(red: 0.91, green: 0.72, blue: 0.55),
         Color(red: 0.72, green: 0.50, blue: 0.34), Color(red: 0.45, green: 0.29, blue: 0.19),
     ]
-    private static let hair: [Color] = [
+    static let hair: [Color] = [
         Color(red: 0.14, green: 0.10, blue: 0.09), Color(red: 0.42, green: 0.25, blue: 0.13),
         Color(red: 0.86, green: 0.68, blue: 0.36), Color(red: 0.66, green: 0.66, blue: 0.68), Color(red: 0.62, green: 0.27, blue: 0.12),
     ]

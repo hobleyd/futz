@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// Bus Stop's front page: carry on, or start a game; the furthest level, and
-/// how it's played.
+/// Bus Stop's front page: carry on, or pick a level to start from; how it's
+/// played.
 struct BusHomeView: View {
     @Bindable var store: BusStore
     @Bindable var navigator: Navigator
-    @State private var confirmNew = false
+    @State private var pending: BusStart?
 
     var body: some View {
         ScrollView {
@@ -16,7 +16,7 @@ struct BusHomeView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Back on duty").font(Street.font(20))
-                                Text("Level \(game.level) · \(game.carried) carried")
+                                Text("\(game.start.name) · level \(game.level) · \(game.carried) carried")
                                     .font(.subheadline)
                                     .foregroundStyle(Street.ink.opacity(0.7))
                             }
@@ -28,26 +28,13 @@ struct BusHomeView: View {
                     .buttonStyle(.plain)
                 }
 
-                Button {
-                    if store.inProgress != nil { confirmNew = true } else { start() }
-                } label: {
-                    Label("New Game", systemImage: "bus.fill")
-                        .font(Street.font(21))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(Livery.of(0).color, in: RoundedRectangle(cornerRadius: 12))
-                        .foregroundStyle(.white)
-                }
-                .buttonStyle(.plain)
-
-                if let catalog = store.catalog, catalog.played > 0 {
-                    HStack {
-                        stat("Furthest level", catalog.best.map(String.init) ?? "–")
-                        Divider().frame(height: 36)
-                        stat("Played", "\(catalog.played)")
+                if let catalog = store.catalog {
+                    ForEach(catalog.starts) { entry in
+                        Button { begin(entry.start) } label: { StartRow(entry: entry).streetCard() }
+                            .buttonStyle(.plain)
                     }
-                    .frame(maxWidth: .infinity)
-                    .streetCard()
+                } else {
+                    ProgressView().padding()
                 }
 
                 rules
@@ -59,10 +46,11 @@ struct BusHomeView: View {
         .disabled(store.busy)
         .overlay { if store.busy { ProgressView().controlSize(.large) } }
         .task { await store.load() }
-        .confirmationDialog("Start a new game?", isPresented: $confirmNew, titleVisibility: .visible) {
-            Button("Start", role: .destructive) { start() }
-        } message: {
-            Text("You'll go back to level 1, and the game in progress will be lost.")
+        .confirmationDialog("Start a new game?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
+                            titleVisibility: .visible, presenting: pending) { start in
+            Button("Start", role: .destructive) { go(start) }
+        } message: { _ in
+            Text("The game in progress will be lost.")
         }
     }
 
@@ -98,17 +86,40 @@ struct BusHomeView: View {
         }
     }
 
-    private func stat(_ name: String, _ value: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value).font(Street.font(28)).monospacedDigit()
-            Text(name).font(.caption.weight(.semibold)).foregroundStyle(Street.ink.opacity(0.65))
-        }
-        .frame(maxWidth: .infinity)
+    private func begin(_ start: BusStart) {
+        if store.inProgress != nil { pending = start } else { go(start) }
     }
 
-    private func start() {
+    private func go(_ start: BusStart) {
         Task {
-            if await store.start() { navigator.path.append(.busGame) }
+            if await store.start(start.id) { navigator.path.append(.busGame) }
         }
+    }
+}
+
+/// Somewhere to start: its level on a route blind, and how you've done.
+private struct StartRow: View {
+    let entry: BusCatalog.Entry
+
+    var body: some View {
+        HStack(spacing: 14) {
+            BlindText(text: "\(entry.start.level)", size: 24)
+                .frame(width: 58)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.start.name).font(Street.font(19))
+                Text(entry.start.blurb).font(.caption).foregroundStyle(Street.ink.opacity(0.7))
+                Text(stats).font(.caption.monospacedDigit().weight(.semibold)).foregroundStyle(Street.ink.opacity(0.85))
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Street.ink.opacity(0.4))
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Starts a game at level \(entry.start.level)")
+    }
+
+    private var stats: String {
+        guard entry.played > 0 else { return "\(entry.start.buses) buses · \(entry.start.colours) colours" }
+        return "\(entry.played) played" + (entry.best.map { " · furthest level \($0)" } ?? "")
     }
 }

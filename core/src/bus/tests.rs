@@ -1,7 +1,7 @@
 use super::deal::{deal, draw, plan, solve};
 use super::game::Game;
 use super::yard::{Bus, Step, Yard};
-use super::{COLOURS, LANE_DEPTH, SEATS, STOPS};
+use super::{Start, COLOURS, LANE_DEPTH, SEATS, STOPS};
 use crate::rng::Rng;
 
 /// A yard with one bus of each of `lanes`' colours, numbered in order.
@@ -132,7 +132,7 @@ fn levels_get_harder() {
 #[test]
 fn clearing_a_level_starts_the_next() {
     let mut rng = Rng::seeded(10);
-    let mut g = Game::new("t".into(), &mut rng);
+    let mut g = Game::new("t".into(), Start::Learner, &mut rng);
     for level in 1..=5 {
         assert_eq!(g.level, level);
         let plan = solve(&g.yard).unwrap();
@@ -149,7 +149,7 @@ fn clearing_a_level_starts_the_next() {
 #[test]
 fn being_stuck_ends_the_game() {
     let mut rng = Rng::seeded(11);
-    let mut g = Game::new("t".into(), &mut rng);
+    let mut g = Game::new("t".into(), Start::Learner, &mut rng);
     g.yard = yard([&[3, 3, 3, 3, 0, 0, 0, 0], &[1, 1, 1, 1, 2, 2, 2, 2]], &[&[0], &[2], &[2], &[3], &[1]]);
     g.send(0, &mut rng);
     g.send(1, &mut rng);
@@ -157,4 +157,29 @@ fn being_stuck_ends_the_game() {
     g.send(2, &mut rng);
     assert!(g.over);
     assert!(g.send(3, &mut rng).steps.is_empty());
+}
+
+#[test]
+fn a_game_starts_where_its_told_and_goes_up_from_there() {
+    let mut rng = Rng::seeded(12);
+    for start in Start::ALL {
+        assert_eq!(Start::from_id(start.id()), Some(start));
+        assert_eq!(serde_json::to_value(start).unwrap(), start.id());
+        let mut g = Game::new("t".into(), start, &mut rng);
+        assert_eq!(g.level, start.level());
+        assert_eq!(g.yard.buses_left(), start.info().buses);
+        for id in solve(&g.yard).unwrap() {
+            g.send(id, &mut rng);
+        }
+        assert_eq!(g.level, start.level() + 1);
+    }
+}
+
+#[test]
+fn a_game_saved_before_there_were_starts_still_loads() {
+    let g = Game::new("t".into(), Start::Learner, &mut Rng::seeded(13));
+    let mut old = serde_json::to_value(&g).unwrap();
+    old.as_object_mut().unwrap().remove("start");
+    let back: Game = serde_json::from_value(old).unwrap();
+    assert_eq!((back.start, back.level), (Start::Learner, 1));
 }

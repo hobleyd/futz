@@ -311,8 +311,9 @@ fn a_game_of_blocks_through_the_api() {
 fn a_game_of_bus_stop_through_the_api() {
     let core = core();
     assert!(core.call("bus.send", &json!({ "bus": 0 })).is_err(), "no game yet");
-    let mut game = call(&core, "bus.new", json!({}));
-    assert_eq!(game["level"], 1);
+    let mut game = call(&core, "bus.new", json!({ "start": "village" }));
+    assert_eq!(game["level"], 5);
+    assert!(core.call("bus.new", &json!({ "start": "the_moon" })).is_err());
     assert_eq!(game["queues"].as_array().unwrap().len(), 2);
     assert_eq!(call(&core, "bus.current", json!({}))["id"], game["id"]);
     let refused = call(&core, "bus.send", json!({ "bus": 999 }));
@@ -330,8 +331,9 @@ fn a_game_of_bus_stop_through_the_api() {
     }
     assert!(call(&core, "bus.current", json!({})).is_null(), "a finished game's save is cleared");
     let cat = call(&core, "bus.catalog", json!({}));
-    assert_eq!(cat["played"], 1);
-    assert_eq!(cat["best"], game["level"]);
+    assert_eq!(cat["starts"][1]["played"], 1);
+    assert_eq!(cat["starts"][1]["best"], game["level"]);
+    assert_eq!(cat["starts"][0]["played"], 0);
 }
 
 #[test]

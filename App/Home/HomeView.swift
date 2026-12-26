@@ -211,7 +211,7 @@ extension HomeView {
     /// starts a board of Hexes (=list opens its front page), and
     /// FUTZ_DEBUG_HEXES_MOVES=<n> then makes that many moves, each where the
     /// most piles on; FUTZ_DEBUG_HEXES_PICK=1 then picks up a stack.
-    /// FUTZ_DEBUG_BUS=new starts a game of Bus Stop (=resume carries on
+    /// FUTZ_DEBUG_BUS=<start id> starts a game of Bus Stop (=resume carries on
     /// the saved one, =list opens its front page), and FUTZ_DEBUG_BUS_MOVES=<n> then sends that many buses, each
     /// one that suits the front of a queue if there is one (so, in the end,
     /// a game over).
@@ -222,7 +222,7 @@ extension HomeView {
             return
         }
         if let arg = env["FUTZ_DEBUG_BUS"] {
-            let started = arg == "new" ? await bus.start() : arg == "resume" && bus.inProgress != nil
+            let started = arg == "resume" ? bus.inProgress != nil : arg == "list" ? false : await bus.start(arg)
             navigator.path = started ? [.bus, .busGame] : [.bus]
             for _ in 0..<(Int(env["FUTZ_DEBUG_BUS_MOVES"] ?? "") ?? 0) {
                 guard let game = bus.game, !game.over else { break }

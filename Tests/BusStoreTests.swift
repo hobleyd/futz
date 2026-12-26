@@ -10,7 +10,7 @@ final class BusStoreTests: XCTestCase {
         return (store, fake)
     }
 
-    private let clears = BusSendResult(steps: FakeBusService.steps, cleared: true, game: FakeBusService.game(level: 2), best: 1)
+    private let clears = BusSendResult(steps: FakeBusService.steps, cleared: true, game: FakeBusService.game(level: 2))
 
     func testLoadPicksUpTheGameInProgress() async {
         let (store, _) = await store()
@@ -54,8 +54,8 @@ final class BusStoreTests: XCTestCase {
     /// Two buses in the depot, both red; the second's sent while the first loads.
     private func twoBuses(secondTo stop: Int) -> [BusSendResult] {
         let game = FakeBusService.game(lanes: [[BusVehicle(id: 0, colour: 0, aboard: 0)], [BusVehicle(id: 1, colour: 0, aboard: 0)]])
-        return [BusSendResult(steps: FakeBusService.steps, cleared: false, game: game, best: 1),
-                BusSendResult(steps: [BusStep(kind: .sent, bus: 1, stop: stop)], cleared: false, game: game, best: 1)]
+        return [BusSendResult(steps: FakeBusService.steps, cleared: false, game: game),
+                BusSendResult(steps: [BusStep(kind: .sent, bus: 1, stop: stop)], cleared: false, game: game)]
     }
 
     func testASecondBusSetsOffWhileTheFirstIsStillLoading() async {
@@ -72,7 +72,7 @@ final class BusStoreTests: XCTestCase {
         let (store, _) = await store(twoBuses(secondTo: 0), pace: 1, lanes: 2)
         await store.send(0)
         await store.send(1)
-        XCTAssertEqual(store.scene?.buses.map(\.place), [.stop(0), .waiting(stop: 0)])
+        XCTAssertEqual(store.scene?.buses.map(\.place), [.stop(0), .waiting(stop: 0, lane: 1)])
         await store.settled()
         XCTAssertEqual(store.scene?.buses.map(\.place), [.gone, .stop(0)])
     }
@@ -86,7 +86,7 @@ final class BusStoreTests: XCTestCase {
     }
 
     func testGameOverIsShownOnceTheSceneHasCaughtUp() async {
-        let over = BusSendResult(steps: [FakeBusService.steps[0]], cleared: false, game: FakeBusService.game(level: 1, over: true), best: 1)
+        let over = BusSendResult(steps: [FakeBusService.steps[0]], cleared: false, game: FakeBusService.game(level: 1, over: true))
         let (store, fake) = await store([over])
         await store.send(0)
         await store.settled()
@@ -100,15 +100,22 @@ final class BusStoreTests: XCTestCase {
     func testStartingAgainDropsWhatWasPlaying() async {
         let (store, _) = await store([clears], pace: 1)
         await store.send(0)
-        await store.start()
+        await store.start("learner")
         try? await Task.sleep(for: .milliseconds(600))
         XCTAssertEqual(store.scene, BusScene(FakeBusService.game(id: "bus2")))
+    }
+
+    func testAGameStartsWhereAsked() async {
+        let (store, fake) = await store()
+        let ok = await store.start("rush_hour")
+        XCTAssertTrue(ok)
+        XCTAssertEqual(fake.started, ["rush_hour"])
     }
 
     func testAFailedStartReportsAnError() async {
         let (store, fake) = await store()
         fake.fail = true
-        let ok = await store.start()
+        let ok = await store.start("learner")
         XCTAssertFalse(ok)
         XCTAssertNotNil(store.error)
     }

@@ -14,8 +14,9 @@ final class BusStore {
     /// The game as it stands, which the scene may still be catching up with.
     private(set) var game: BusGame?
     private(set) var scene: BusScene?
-    /// The furthest level reached, counting this game once it's over.
-    private(set) var best: Int?
+    /// The furthest level reached from where this game started, counting this
+    /// one once it's over.
+    var best: Int? { catalog?.starts.first { $0.start == game?.start }?.best }
     /// The level just finished, while the scene pauses on it.
     private(set) var cleared: Int?
     /// The game's over, and the scene's shown why.
@@ -32,14 +33,16 @@ final class BusStore {
     }
 
     private enum Beat {
-        /// Time for a bus to reach its stop. (It set off when it was sent.)
-        case arriving
+        /// Wait for a bus to reach its stop. (It set off when it was sent.)
+        case arriving(Int)
         case step(BusStep)
         case cleared(next: BusGame)
         case ended
     }
 
     private var script: [Beat] = []
+    /// When each bus on its way will be at its stop.
+    private var arrivals: [Int: Date] = [:]
     private var playing: Task<Void, Never>?
     /// Slows (or, at 0, skips) the pauses between steps.
     private let pace: Double
@@ -53,9 +56,7 @@ final class BusStore {
 
     func load() async {
         do {
-            let catalog = try await service.catalog()
-            self.catalog = catalog
-            best = catalog.best
+            catalog = try await service.catalog()
             let current = try await service.current()
             // A finished game's save is gone, but its last scene may be on screen.
             if game?.id != current?.id, game?.over != true || current != nil { setGame(current) }
@@ -70,12 +71,13 @@ final class BusStore {
         return game
     }
 
+    /// Starts a game from `start` (a `BusStart`'s id).
     @discardableResult
-    func start() async -> Bool {
+    func start(_ start: String) async -> Bool {
         busy = true
         defer { busy = false }
         do {
-            setGame(try await service.newGame())
+            setGame(try await service.newGame(start: start))
             return true
         } catch {
             self.error = error.localizedDescription
@@ -87,6 +89,7 @@ final class BusStore {
         playing?.cancel()
         playing = nil
         script = []
+        arrivals = [:]
         game = new
         scene = new.map(BusScene.init)
         cleared = nil
@@ -112,13 +115,12 @@ final class BusStore {
             self.game = out.game
             // Off it goes, even if the last bus is still loading: a bus that
             // sat there till then would look as if the tap had been missed.
-            scene?.apply(out.steps[0])
-            var beats = [.arriving] + out.steps.dropFirst().map(Beat.step)
+            show(out.steps[0])
+            var beats = [.arriving(bus)] + out.steps.dropFirst().map(Beat.step)
             if out.cleared { beats.append(.cleared(next: out.game)) }
             if out.game.over {
                 beats.append(.ended)
-                newBest = out.game.level > (best ?? 0)
-                best = out.best
+                newBest = out.game.level > max(best ?? 0, game.start.level)
                 catalog = try? await service.catalog()
             }
             play(beats)
@@ -133,10 +135,10 @@ final class BusStore {
         playing = Task {
             while !script.isEmpty {
                 switch script.removeFirst() {
-                case .arriving:
-                    await pause(hurried(420))
+                case let .arriving(bus):
+                    if let at = arrivals.removeValue(forKey: bus) { await pause(max(0, at.timeIntervalSinceNow * 1000)) }
                 case let .step(step):
-                    scene?.apply(step)
+                    show(step)
                     await pause(hurried(step.kind == .boarded ? 150 : 260))
                 case let .cleared(next):
                     cleared = scene?.level
@@ -144,6 +146,7 @@ final class BusStore {
                     // Cancelled: another game's been started meanwhile.
                     if Task.isCancelled { return }
                     cleared = nil
+                    arrivals = [:]
                     scene = BusScene(next)
                     await pause(300)
                 case .ended:
@@ -154,6 +157,17 @@ final class BusStore {
                 if Task.isCancelled { return }
             }
             playing = nil
+        }
+    }
+
+    /// Applies a step, and works out when any bus it sets off to a stop gets there.
+    private func show(_ step: BusStep) {
+        guard let before = scene else { return }
+        scene?.apply(step)
+        for (old, new) in zip(before.buses, scene?.buses ?? []) where old.place != new.place {
+            guard case .stop = new.place else { continue }
+            let waited = if case .waiting = old.place { true } else { false }
+            arrivals[new.id] = Date().addingTimeInterval(BusTiming.toStop + (waited ? BusTiming.gap : 0))
         }
     }
 

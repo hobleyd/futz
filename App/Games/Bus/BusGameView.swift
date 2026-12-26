@@ -22,7 +22,7 @@ struct BusGameView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("New Game", systemImage: "arrow.counterclockwise") {
-                        if store.inProgress != nil { confirmNew = true } else { Task { await store.start() } }
+                        if store.inProgress != nil { confirmNew = true } else { again() }
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -30,15 +30,21 @@ struct BusGameView: View {
             }
         }
         .confirmationDialog("Start a new game?", isPresented: $confirmNew, titleVisibility: .visible) {
-            Button("Start", role: .destructive) { Task { await store.start() } }
+            Button("Start", role: .destructive) { again() }
         } message: {
-            Text("You'll go back to level 1.")
+            Text("You'll go back to level \(store.game?.start.level ?? 1).")
         }
         .sensoryFeedback(.impact(weight: .light), trigger: store.scene?.carried)
         .sensoryFeedback(.impact(weight: .medium), trigger: store.scene?.busesLeft)
         .sensoryFeedback(.warning, trigger: store.refused)
         .sensoryFeedback(.success, trigger: store.cleared) { _, new in new != nil }
         .sensoryFeedback(.error, trigger: store.ended) { _, new in new }
+    }
+
+    /// Another game, from where this one started.
+    private func again() {
+        guard let start = store.game?.start.id else { return }
+        Task { await store.start(start) }
     }
 
     private func content(_ scene: BusScene) -> some View {
@@ -111,7 +117,7 @@ struct BusGameView: View {
                 .font(.subheadline)
                 .foregroundStyle(Street.ink.opacity(0.7))
             HStack {
-                Button { Task { await store.start() } } label: {
+                Button { again() } label: {
                     Text("Play Again")
                         .padding(.horizontal, 18).padding(.vertical, 11)
                         .background(Livery.of(0).color, in: RoundedRectangle(cornerRadius: 10))
@@ -161,11 +167,12 @@ private struct StreetPlan {
         personRow = min(44, max(34, size.height * 0.07))
         personScale = min(1, (personRow - 2) / PersonFigure.size.height)
         let queues = personRow * CGFloat(Self.rows) + 26
-        road = CGRect(x: 0, y: queues, width: size.width, height: 98)
-        depot = CGRect(x: 0, y: road.maxY + 8, width: size.width, height: max(0, size.height - road.maxY - 8))
-        let row = (depot.height - 40) / 4
-        depotScale = max(0.3, min((size.width / CGFloat(lanes) - 10) / BusFigure.size.width, (row - 6) / BusFigure.size.height, 0.95))
-        depotRow = min(row, BusFigure.size.height * depotScale + 12)
+        road = CGRect(x: 0, y: queues, width: size.width, height: 118)
+        depot = CGRect(x: 0, y: road.maxY + 6, width: size.width, height: max(0, size.height - road.maxY - 6))
+        // Parked nose to tail, as big as the fullest lane allows.
+        let row = (depot.height - Self.mouth - 6) / CGFloat(max(2, scene.depth))
+        depotScale = max(0.3, min((size.width / CGFloat(lanes) - 10) / BusFigure.size.height, (row - 6) / BusFigure.size.width, 0.9))
+        depotRow = min(row, BusFigure.size.width * depotScale + 8)
     }
 
     /// The front of each queue is at the kerb by the middle of the street;
@@ -180,25 +187,45 @@ private struct StreetPlan {
         return CGPoint(x: queue == 0 ? half - out : half + out, y: road.minY - 6 - personRow * (CGFloat(row) + 0.5))
     }
 
-    var stopScale: CGFloat { min(1, (size.width / CGFloat(stops) - 12) / BusFigure.size.width) }
+    /// Clear ground between the front of the lanes and the road.
+    static let mouth: CGFloat = 34
 
     func stop(_ s: Int) -> CGPoint {
-        CGPoint(x: size.width / CGFloat(stops) * (CGFloat(s) + 0.5), y: road.minY + 44)
+        CGPoint(x: size.width / CGFloat(stops) * (CGFloat(s) + 0.5), y: roads.bayY)
     }
 
-    func bus(_ place: BusScene.Bus.Place) -> CGPoint {
-        switch place {
-        case let .stop(s): stop(s)
+    var roads: BusRoad { BusRoad(bayY: road.minY + 34, laneY: road.minY + 90, width: size.width) }
+
+    /// Where a bus parks. (One that's left has driven off from wherever it was.)
+    func bus(_ bus: BusScene.Bus, in scene: BusScene) -> BusPose {
+        switch bus.place {
+        case let .stop(s):
+            BusPose(center: stop(s), heading: 0, scale: min(1, (size.width / CGFloat(stops) - 26) / BusFigure.size.width))
         case let .depot(lane, depth):
-            CGPoint(x: size.width / CGFloat(lanes) * (CGFloat(lane) + 0.5), y: depot.minY + 32 + depotRow * (CGFloat(depth) + 0.5))
-        // Alongside, half out in the road.
-        case let .waiting(s): CGPoint(x: stop(s).x, y: stop(s).y + 40)
-        case .gone: CGPoint(x: size.width + BusFigure.size.width, y: road.minY + 56)
+            inLane(lane, spot(bus, in: scene) ?? depth, scene)
+        case let .waiting(_, lane):
+            inLane(lane, spot(bus, in: scene) ?? 0, scene)
+        case .gone:
+            BusPose(center: .zero, heading: 0, scale: 1)
         }
     }
 
-    func scale(_ place: BusScene.Bus.Place) -> CGFloat {
-        if case .depot = place { depotScale } else { stopScale }
+    /// How many are ahead of a bus in its lane, counting any waiting to pull out.
+    func spot(_ bus: BusScene.Bus, in scene: BusScene) -> Int? {
+        switch bus.place {
+        case let .depot(lane, depth): scene.waitingBuses(lane: lane).count + depth
+        case let .waiting(_, lane): scene.waitingBuses(lane: lane).firstIndex(of: bus.id)
+        case .stop, .gone: nil
+        }
+    }
+
+    /// So many from the front of a lane. With a bus waiting to pull out, the
+    /// whole lane's rolled up to the road.
+    private func inLane(_ lane: Int, _ n: Int, _ scene: BusScene) -> BusPose {
+        let up = scene.waitingBuses(lane: lane).isEmpty ? 0 : Self.mouth
+        return BusPose(center: CGPoint(x: size.width / CGFloat(lanes) * (CGFloat(lane) + 0.5),
+                                       y: depot.minY + Self.mouth - up + depotRow * (CGFloat(n) + 0.5)),
+                       heading: -.pi / 2, scale: depotScale)
     }
 }
 
@@ -228,10 +255,15 @@ private struct StreetScene: View {
                 gc.fill(Path(CGRect(x: 0, y: plan.road.minY - 4, width: size.width, height: 4)), with: .color(.white.opacity(0.85)))
                 let width = size.width / CGFloat(plan.stops)
                 for s in 0..<plan.stops {
-                    let bay = CGRect(x: width * CGFloat(s) + 4, y: plan.road.minY + 5, width: width - 8, height: 76)
+                    let bay = CGRect(x: width * CGFloat(s) + 4, y: plan.road.minY + 5, width: width - 8, height: 58)
                     gc.stroke(Path(roundedRect: bay, cornerRadius: 4), with: .color(Street.paint), style: StrokeStyle(lineWidth: 2, dash: [8, 5]))
                     gc.draw(Text("BUS STOP").font(Street.font(13)).foregroundStyle(Street.paint.opacity(0.8)), at: CGPoint(x: bay.midX, y: bay.midY))
                 }
+                // The kerb side's for stopping; the far side's for passing.
+                var divider = Path()
+                divider.move(to: CGPoint(x: 0, y: plan.road.minY + 66))
+                divider.addLine(to: CGPoint(x: size.width, y: plan.road.minY + 66))
+                gc.stroke(divider, with: .color(.white.opacity(0.5)), style: StrokeStyle(lineWidth: 2, dash: [14, 12]))
                 gc.fill(Path(plan.depot), with: .color(Street.depot))
                 let lane = size.width / CGFloat(plan.lanes)
                 for l in 1..<max(plan.lanes, 2) where l < plan.lanes {
@@ -288,34 +320,30 @@ private struct StreetScene: View {
     }
 
     private func bus(_ bus: BusScene.Bus) -> some View {
-        let scale = plan.scale(bus.place)
-        let blocked = if case let .depot(_, depth) = bus.place { depth > 0 } else { false }
+        let depth: Int? = if case let .depot(_, depth) = bus.place { depth } else { nil }
         let moving = switch bus.place {
-        case .gone, .waiting: true
-        case .depot, .stop: false
+        case .gone, .stop: true
+        case .depot, .waiting: false
         }
-        let parked = if case .depot = bus.place { true } else { false }
-        return BusFigure(colour: bus.colour, aboard: bus.aboard, seats: scene.seats)
-            .brightness(blocked ? -0.14 : 0)
-            .contentShape(Rectangle())
-            .onTapGesture { if parked { onSend(bus.id) } }
+        // Each bus behind moves off a moment after the one in front.
+        return DrivenBus(bus: bus, seats: scene.seats, target: plan.bus(bus, in: scene), spot: plan.spot(bus, in: scene), road: plan.roads,
+                         delay: depth.map { 0.25 + 0.1 * Double($0) } ?? 0, blocked: (depth ?? 0) > 0)
+            .onTapGesture { if depth != nil { onSend(bus.id) } }
             .keyframeAnimator(initialValue: CGFloat.zero, trigger: refused?.bus == bus.id ? refused?.id : nil) { view, x in
                 view.offset(x: x)
             } keyframes: { _ in
                 // Letting go of the last refusal also triggers this: only shake for a new one.
-                let far: CGFloat = refused?.bus == bus.id ? 7 : 0
+                let far: CGFloat = refused?.bus == bus.id ? 6 : 0
                 CubicKeyframe(far, duration: 0.06)
                 CubicKeyframe(-far, duration: 0.1)
                 CubicKeyframe(far / 2, duration: 0.08)
                 CubicKeyframe(0, duration: 0.08)
             }
-            .scaleEffect(scale)
-            .position(plan.bus(bus.place))
             .zIndex(moving ? 1 : 0)
             .accessibilityElement()
             .accessibilityLabel(label(bus))
-            .accessibilityAddTraits(parked && !blocked ? .isButton : [])
-            .accessibilityAction { if parked { onSend(bus.id) } }
+            .accessibilityAddTraits(depth == 0 ? .isButton : [])
+            .accessibilityAction { if depth != nil { onSend(bus.id) } }
             .accessibilityHidden(bus.place == .gone)
     }
 
@@ -323,7 +351,7 @@ private struct StreetScene: View {
         let name = "\(Livery.of(bus.colour).name) bus"
         switch bus.place {
         case let .stop(s): return "\(name) at stop \(s + 1), \(bus.aboard) of \(scene.seats) aboard"
-        case let .waiting(s): return "\(name), waiting for stop \(s + 1)"
+        case let .waiting(s, _): return "\(name), waiting for stop \(s + 1)"
         case let .depot(lane, depth): return depth == 0 ? "\(name), front of lane \(lane + 1)" : "\(name), lane \(lane + 1), behind \(depth)"
         case .gone: return name
         }

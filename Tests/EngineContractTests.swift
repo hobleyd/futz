@@ -223,8 +223,9 @@ final class EngineContractTests: XCTestCase {
         let bus = EngineBusService(engine: Engine(dataDir: dir))
         let none = try await bus.current()
         XCTAssertNil(none)
-        var game = try await bus.newGame()
-        XCTAssertEqual(game.level, 1)
+        var game = try await bus.newGame(start: "village")
+        XCTAssertEqual(game.level, 5)
+        XCTAssertEqual(game.start.name, "Village Run")
         XCTAssertEqual(game.queues.count, 2)
         XCTAssertEqual(game.stops.count, 3)
         XCTAssertEqual(game.queues.map(\.people.count).reduce(0, +), game.lanes.joined().count * game.seats)
@@ -248,7 +249,10 @@ final class EngineContractTests: XCTestCase {
             game = out.game
         }
         let catalog = try await bus.catalog()
-        XCTAssertEqual(catalog, BusCatalog(played: 1, best: game.level, inProgress: false))
+        XCTAssertEqual(catalog.starts.map(\.start.level), [1, 5, 9, 13, 17])
+        XCTAssertEqual(catalog.starts.map(\.played), [0, 1, 0, 0, 0])
+        XCTAssertEqual(catalog.starts[1].best, game.level)
+        XCTAssertFalse(catalog.inProgress)
     }
 
     func testABoardOfHexes() async throws {

@@ -135,17 +135,22 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
 - **Two queues, and a depot of buses.** Everyone's dressed in one colour, and only boards a bus
   of that colour, from the front of their queue. Tap a bus to send it to one of the three stops;
   only the front bus in each lane of the depot can go.
+- **Buses drive.** Seen from above, each pulls up its lane, steers round onto the road and brakes
+  into its bay, and pulls out past the others when it's full. The ones behind it move up.
 - **A bus leaves when its four seats are full**, which frees the stop. If two buses of a colour
   are waiting, the fuller one fills first.
 - **When every bus has left, the next level starts.** Level 1 has 4 buses in 3 colours; there's
   a bus more each level up to 20, and a colour more every other level up to 8.
+- **Five places to start**: Learner Driver (level 1), Village Run (5), Cross Town (9), Rush Hour
+  (13) and Last Bus Home (17), all open from the off. The levels go up from there, and each start
+  counts its games and keeps the furthest level you've reached from it.
 - **It's over when every stop has a bus and none matches either person at the front.**
 - **Every level can be finished.** Futz makes each one by working out a way through, then checks
   it with a search. Sending whichever bus suits the front of a queue finishes nearly every level
   1, about half of level 8 and a fifth of level 17: look further back, and at what's parked
   behind.
 - **Each colour has a symbol**, on the bus and on the coat, so they can be told apart without
-  telling colours apart. Futz keeps the furthest level you've reached. It isn't in Head to Head.
+  telling colours apart. It isn't in Head to Head.
 
 ## Head to Head
 
@@ -222,7 +227,7 @@ An iPhone app of the time-wasting games I like to play, done better: Sudoku, Ana
       Games/Lab/        Mad Lab: service, store, views, the flask and the reagents
       Games/Blocks/     Toy Blocks: service, store, views, the wooden blocks
       Games/Hexes/      Hexes: service, store, views, the gem tiles and the night sky
-      Games/Bus/        Bus Stop: service, store, views, the buses and the people
+      Games/Bus/        Bus Stop: service, store, views, the buses and how they drive, the people
       Match/            Head to Head: finding phones (Network framework), the
                         messages, who won, the lobby and the match bar
     Tests/              XCTest: the store against a fake, the real engine's contract

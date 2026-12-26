@@ -5,7 +5,7 @@ import Foundation
 protocol BusService: Sendable {
     func catalog() async throws -> BusCatalog
     func current() async throws -> BusGame?
-    func newGame() async throws -> BusGame
+    func newGame(start: String) async throws -> BusGame
     func send(bus: Int) async throws -> BusSendResult
 }
 
@@ -22,8 +22,8 @@ struct EngineBusService: BusService {
         try await engine.call("bus.current", [:], as: BusGame?.self)
     }
 
-    func newGame() async throws -> BusGame {
-        try await engine.call("bus.new", [:], as: BusGame.self)
+    func newGame(start: String) async throws -> BusGame {
+        try await engine.call("bus.new", ["start": start], as: BusGame.self)
     }
 
     func send(bus: Int) async throws -> BusSendResult {

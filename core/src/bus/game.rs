@@ -3,13 +3,16 @@
 
 use super::deal::deal;
 use super::yard::{Bus, Step, Yard};
-use super::SEATS;
+use super::{Start, StartInfo, SEATS};
 use crate::rng::Rng;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Game {
     pub id: String,
+    /// Where it began. (Games saved before there was a choice began at level 1.)
+    #[serde(default)]
+    pub start: Start,
     /// From 1.
     pub level: u32,
     pub yard: Yard,
@@ -38,6 +41,7 @@ pub struct QueueView {
 #[derive(Debug, Clone, Serialize)]
 pub struct GameView {
     pub id: String,
+    pub start: StartInfo,
     pub level: u32,
     pub seats: u8,
     pub queues: Vec<QueueView>,
@@ -48,8 +52,8 @@ pub struct GameView {
 }
 
 impl Game {
-    pub fn new(id: String, rng: &mut Rng) -> Game {
-        Game { id, level: 1, yard: deal(1, rng), carried: 0, over: false }
+    pub fn new(id: String, start: Start, rng: &mut Rng) -> Game {
+        Game { id, start, level: start.level(), yard: deal(start.level(), rng), carried: 0, over: false }
     }
 
     /// Sends bus `id` to a stop, and deals the next level if it was the
@@ -72,6 +76,7 @@ impl Game {
     pub fn view(&self) -> GameView {
         GameView {
             id: self.id.clone(),
+            start: self.start.info(),
             level: self.level,
             seats: SEATS,
             queues: self.yard.queues.iter().map(|q| QueueView { people: q.people[q.gone..].to_vec(), gone: q.gone }).collect(),
