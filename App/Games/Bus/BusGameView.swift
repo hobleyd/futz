@@ -191,6 +191,8 @@ private struct StreetPlan {
         case let .stop(s): stop(s)
         case let .depot(lane, depth):
             CGPoint(x: size.width / CGFloat(lanes) * (CGFloat(lane) + 0.5), y: depot.minY + 32 + depotRow * (CGFloat(depth) + 0.5))
+        // Alongside, half out in the road.
+        case let .waiting(s): CGPoint(x: stop(s).x, y: stop(s).y + 40)
         case .gone: CGPoint(x: size.width + BusFigure.size.width, y: road.minY + 56)
         }
     }
@@ -288,6 +290,10 @@ private struct StreetScene: View {
     private func bus(_ bus: BusScene.Bus) -> some View {
         let scale = plan.scale(bus.place)
         let blocked = if case let .depot(_, depth) = bus.place { depth > 0 } else { false }
+        let moving = switch bus.place {
+        case .gone, .waiting: true
+        case .depot, .stop: false
+        }
         let parked = if case .depot = bus.place { true } else { false }
         return BusFigure(colour: bus.colour, aboard: bus.aboard, seats: scene.seats)
             .brightness(blocked ? -0.14 : 0)
@@ -305,7 +311,7 @@ private struct StreetScene: View {
             }
             .scaleEffect(scale)
             .position(plan.bus(bus.place))
-            .zIndex(bus.place == .gone ? 1 : 0)
+            .zIndex(moving ? 1 : 0)
             .accessibilityElement()
             .accessibilityLabel(label(bus))
             .accessibilityAddTraits(parked && !blocked ? .isButton : [])
@@ -317,6 +323,7 @@ private struct StreetScene: View {
         let name = "\(Livery.of(bus.colour).name) bus"
         switch bus.place {
         case let .stop(s): return "\(name) at stop \(s + 1), \(bus.aboard) of \(scene.seats) aboard"
+        case let .waiting(s): return "\(name), waiting for stop \(s + 1)"
         case let .depot(lane, depth): return depth == 0 ? "\(name), front of lane \(lane + 1)" : "\(name), lane \(lane + 1), behind \(depth)"
         case .gone: return name
         }

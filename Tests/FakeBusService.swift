@@ -9,14 +9,18 @@ final class FakeBusService: BusService, @unchecked Sendable {
     private(set) var sent: [Int] = []
     var fail = false
 
-    init(_ results: [BusSendResult] = []) {
+    private let lanes: Int
+
+    init(_ results: [BusSendResult] = [], lanes: Int = 1) {
         self.results = results
+        self.lanes = lanes
     }
 
     /// One red bus in the depot, and four people in red, two in each queue.
-    static func game(id: String = "bus1", level: Int = 1, over: Bool = false) -> BusGame {
+    static func game(id: String = "bus1", level: Int = 1, over: Bool = false,
+                     lanes: [[BusVehicle]] = [[BusVehicle(id: 0, colour: 0, aboard: 0)]]) -> BusGame {
         BusGame(id: id, level: level, seats: 4, queues: [BusQueue(people: [0, 0], gone: 0), BusQueue(people: [0, 0], gone: 0)],
-                lanes: [[BusVehicle(id: 0, colour: 0, aboard: 0)]], stops: [nil, nil, nil], carried: (level - 1) * 4, over: over)
+                lanes: lanes, stops: [nil, nil, nil], carried: (level - 1) * 4, over: over)
     }
 
     /// That bus sent, filled and gone.
@@ -25,7 +29,9 @@ final class FakeBusService: BusService, @unchecked Sendable {
         + [BusStep(kind: .left, bus: 0, stop: 0)]
 
     func catalog() async throws -> BusCatalog { BusCatalog(played: 1, best: 1, inProgress: true) }
-    func current() async throws -> BusGame? { Self.game() }
+    func current() async throws -> BusGame? {
+        Self.game(lanes: (0..<lanes).map { [BusVehicle(id: $0, colour: 0, aboard: 0)] })
+    }
 
     func newGame() async throws -> BusGame {
         if fail { throw EngineError(code: nil, message: "no buses today") }

@@ -3,8 +3,8 @@ import XCTest
 
 @MainActor
 final class BusStoreTests: XCTestCase {
-    private func store(_ results: [BusSendResult] = [], pace: Double = 0) async -> (BusStore, FakeBusService) {
-        let fake = FakeBusService(results)
+    private func store(_ results: [BusSendResult] = [], pace: Double = 0, lanes: Int = 1) async -> (BusStore, FakeBusService) {
+        let fake = FakeBusService(results, lanes: lanes)
         let store = BusStore(service: fake, pace: pace)
         await store.load()
         return (store, fake)
@@ -49,6 +49,32 @@ final class BusStoreTests: XCTestCase {
         XCTAssertEqual(store.scene?.level, 1, "still playing out")
         await store.send(0)
         XCTAssertEqual(fake.sent, [0])
+    }
+
+    /// Two buses in the depot, both red; the second's sent while the first loads.
+    private func twoBuses(secondTo stop: Int) -> [BusSendResult] {
+        let game = FakeBusService.game(lanes: [[BusVehicle(id: 0, colour: 0, aboard: 0)], [BusVehicle(id: 1, colour: 0, aboard: 0)]])
+        return [BusSendResult(steps: FakeBusService.steps, cleared: false, game: game, best: 1),
+                BusSendResult(steps: [BusStep(kind: .sent, bus: 1, stop: stop)], cleared: false, game: game, best: 1)]
+    }
+
+    func testASecondBusSetsOffWhileTheFirstIsStillLoading() async {
+        let (store, _) = await store(twoBuses(secondTo: 1), pace: 1, lanes: 2)
+        await store.send(0)
+        await store.send(1)
+        XCTAssertEqual(store.scene?.buses.map(\.place), [.stop(0), .stop(1)])
+        XCTAssertEqual(store.scene?.carried, 0, "nobody's boarded yet")
+        await store.settled()
+        XCTAssertEqual(store.scene?.buses.map(\.place), [.gone, .stop(1)])
+    }
+
+    func testABusSentToAStopStillBusyOnScreenWaitsForIt() async {
+        let (store, _) = await store(twoBuses(secondTo: 0), pace: 1, lanes: 2)
+        await store.send(0)
+        await store.send(1)
+        XCTAssertEqual(store.scene?.buses.map(\.place), [.stop(0), .waiting(stop: 0)])
+        await store.settled()
+        XCTAssertEqual(store.scene?.buses.map(\.place), [.gone, .stop(0)])
     }
 
     func testABusThatCantGoIsRefused() async {

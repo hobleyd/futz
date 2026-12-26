@@ -3,8 +3,8 @@ import Observation
 
 /// Bus Stop's screens' state: the front page, the game as the engine has it,
 /// and the scene on screen, which plays through what each bus sent did. You
-/// can send another bus before the last has finished loading: its steps
-/// queue up behind.
+/// can send another bus before the last has finished loading: it sets off at
+/// once, and its boarding queues up behind.
 @MainActor
 @Observable
 final class BusStore {
@@ -32,6 +32,8 @@ final class BusStore {
     }
 
     private enum Beat {
+        /// Time for a bus to reach its stop. (It set off when it was sent.)
+        case arriving
         case step(BusStep)
         case cleared(next: BusGame)
         case ended
@@ -108,7 +110,10 @@ final class BusStore {
                 return
             }
             self.game = out.game
-            var beats = out.steps.map(Beat.step)
+            // Off it goes, even if the last bus is still loading: a bus that
+            // sat there till then would look as if the tap had been missed.
+            scene?.apply(out.steps[0])
+            var beats = [.arriving] + out.steps.dropFirst().map(Beat.step)
             if out.cleared { beats.append(.cleared(next: out.game)) }
             if out.game.over {
                 beats.append(.ended)
@@ -128,9 +133,11 @@ final class BusStore {
         playing = Task {
             while !script.isEmpty {
                 switch script.removeFirst() {
+                case .arriving:
+                    await pause(hurried(420))
                 case let .step(step):
                     scene?.apply(step)
-                    await pause(step.kind == .sent ? 420 : step.kind == .boarded ? 150 : 260)
+                    await pause(hurried(step.kind == .boarded ? 150 : 260))
                 case let .cleared(next):
                     cleared = scene?.level
                     await pause(1500)
@@ -148,6 +155,11 @@ final class BusStore {
             }
             playing = nil
         }
+    }
+
+    /// Less of a wait if another bus has been sent since.
+    private func hurried(_ ms: Double) -> Double {
+        script.contains { if case .arriving = $0 { true } else { false } } ? ms * 0.4 : ms
     }
 
     private func pause(_ ms: Double) async {

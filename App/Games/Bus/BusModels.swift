@@ -56,7 +56,8 @@ struct BusSendResult: Codable, Equatable, Sendable {
 }
 
 /// The street as it's drawn. The engine answers a move all at once; the scene
-/// gets there a step at a time, so each person can be seen getting on.
+/// gets there a step at a time, so each person can be seen getting on. A bus
+/// sets off as soon as it's sent, though, ahead of any boarding still to show.
 struct BusScene: Equatable, Sendable {
     struct Person: Identifiable, Equatable, Sendable {
         enum Place: Equatable, Sendable {
@@ -75,6 +76,8 @@ struct BusScene: Equatable, Sendable {
         enum Place: Equatable, Sendable {
             case depot(lane: Int, depth: Int)
             case stop(Int)
+            /// Sent to this stop, which the bus before it hasn't been seen to leave.
+            case waiting(stop: Int)
             case gone
         }
         let id: Int
@@ -90,6 +93,8 @@ struct BusScene: Equatable, Sendable {
     var people: [Person]
     var buses: [Bus]
     var carried: Int
+    /// The buses `waiting`, in the order they were sent.
+    private var line: [Int] = []
 
     init(_ game: BusGame) {
         level = game.level
@@ -129,7 +134,12 @@ struct BusScene: Equatable, Sendable {
         switch step.kind {
         case .sent:
             guard case let .depot(lane, _) = buses[b].place else { return }
-            buses[b].place = .stop(step.stop)
+            if buses.contains(where: { $0.place == .stop(step.stop) }) {
+                buses[b].place = .waiting(stop: step.stop)
+                line.append(step.bus)
+            } else {
+                buses[b].place = .stop(step.stop)
+            }
             for i in buses.indices {
                 if case let .depot(l, depth) = buses[i].place, l == lane { buses[i].place = .depot(lane: l, depth: depth - 1) }
             }
@@ -143,6 +153,12 @@ struct BusScene: Equatable, Sendable {
         case .left:
             buses[b].place = .gone
             people.removeAll { $0.place == .aboard(stop: step.stop) }
+            // The next bus waiting for the stop pulls in.
+            if let next = buses.indices.filter({ buses[$0].place == .waiting(stop: step.stop) })
+                .min(by: { (line.firstIndex(of: buses[$0].id) ?? 0) < (line.firstIndex(of: buses[$1].id) ?? 0) }) {
+                buses[next].place = .stop(step.stop)
+                line.removeAll { $0 == buses[next].id }
+            }
         }
     }
 }
