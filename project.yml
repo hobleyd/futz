@@ -16,8 +16,9 @@ settings:
     # The Rust engine (core/) is linked in as a static library.
     SWIFT_OBJC_BRIDGING_HEADER: core/include/futz_core.h
     OTHER_LDFLAGS: -lfutz_core
-    "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]": $(PROJECT_DIR)/core/target/aarch64-apple-ios/release
-    "LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]": $(PROJECT_DIR)/core/target/aarch64-apple-ios-sim/release
+    "RUST_LIB_DIR[sdk=iphoneos*]": $(PROJECT_DIR)/core/target/aarch64-apple-ios/release
+    "RUST_LIB_DIR[sdk=iphonesimulator*]": $(PROJECT_DIR)/core/target/aarch64-apple-ios-sim/release
+    LIBRARY_SEARCH_PATHS: $(RUST_LIB_DIR)
     "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
 targets:
   Futz:
@@ -33,7 +34,17 @@ targets:
     preBuildScripts:
       - name: Build Rust engine
         script: '"$PROJECT_DIR/scripts/build-rust.sh"'
-        basedOnDependencyAnalysis: false
+        # Xcode skips the phase unless an input changed: the ones below, or a
+        # source file listed in the dependency file the script writes from
+        # cargo's own dep-info.
+        basedOnDependencyAnalysis: true
+        inputFiles:
+          - $(PROJECT_DIR)/scripts/build-rust.sh
+          - $(PROJECT_DIR)/core/Cargo.toml
+          - $(PROJECT_DIR)/core/Cargo.lock
+        outputFiles:
+          - $(RUST_LIB_DIR)/libfutz_core.a
+        discoveredDependencyFile: $(DERIVED_FILE_DIR)/build-rust.d
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.com.sharpblue.futz
