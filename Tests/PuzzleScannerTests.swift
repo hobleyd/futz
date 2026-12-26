@@ -49,7 +49,23 @@ final class PuzzleScannerTests: XCTestCase {
         XCTAssertEqual(wrong.count, 0, "misread cells: \(wrong.map { "r\($0 / 9 + 1)c\($0 % 9 + 1)=\(result.values[$0])" })")
     }
 
-    private func render(_ puzzle: String, angle: CGFloat) -> UIImage {
+    /// Every cell, at other angles and in a newspaper's sort of type.
+    func testReadsOtherPrintings() async throws {
+        let puzzle = "..69..5.19.4.6.2...7...3.9.6...5...92..4.9..75...8...6.4.6...8...3.7.9.56.5..81.."
+        let expected = puzzle.map { Int(String($0)) ?? 0 }
+        let serif = try XCTUnwrap(UIFont(name: "TimesNewRomanPSMT", size: 66))
+        for (angle, font) in [(-0.05, nil), (0, nil), (0.02, nil), (0, serif), (0.03, serif)] as [(CGFloat, UIFont?)] {
+            let result = try await PuzzleScanner.scan(render(puzzle, angle: angle, font: font))
+            let wrong = (0..<81).filter { result.values[$0] != expected[$0] }
+            XCTAssertEqual(wrong.count, 0, "\(font?.fontName ?? "system") at \(angle), misread cells: \(wrong.map { "r\($0 / 9 + 1)c\($0 % 9 + 1)=\(result.values[$0]) not \(expected[$0])" })")
+        }
+    }
+
+    func testDigitsReadUpsideDownAreTurnedOver() {
+        XCTAssertEqual(String("1689".map(PuzzleScanner.turnedOver)), "1986")
+    }
+
+    private func render(_ puzzle: String, angle: CGFloat, font printed: UIFont? = nil) -> UIImage {
         let size = CGSize(width: 1200, height: 1500)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -73,7 +89,7 @@ final class PuzzleScannerTests: XCTestCase {
                 g.strokeLineSegments(between: [CGPoint(x: p, y: 0), CGPoint(x: p, y: side),
                                                CGPoint(x: 0, y: p), CGPoint(x: side, y: p)])
             }
-            let font = UIFont.systemFont(ofSize: unit * 0.62)
+            let font = printed ?? UIFont.systemFont(ofSize: unit * 0.62)
             for (i, ch) in puzzle.enumerated() where ch != "." {
                 let s = String(ch) as NSString
                 let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.black]

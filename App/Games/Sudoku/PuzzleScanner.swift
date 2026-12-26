@@ -43,12 +43,15 @@ enum PuzzleScanner {
 
         var values = place(glyphs(in: grid))
 
-        // Single digits standing alone are easy for whole-page text
-        // recognition to miss. Look again, one cell at a time, wherever
-        // there's ink but nothing was read.
+        // Vision misses some digits standing alone, and which ones depends on
+        // their size. So wherever there's ink but nothing was read, look
+        // again on a copy with the grid lines gone, at up to three sizes.
         if let ink = InkMap(grid) {
-            for i in 0..<81 where values[i] == 0 && ink.hasInk(cell: i) {
-                values[i] = readCell(i, of: grid) ?? 0
+            for unit in [140, 100, 60] as [CGFloat] {
+                let unread = (0..<81).filter { values[$0] == 0 && ink.hasInk(cell: $0) }
+                guard !unread.isEmpty, let clean = withoutLines(grid, unit: unit) else { break }
+                let again = place(glyphs(in: clean))
+                for i in unread { values[i] = again[i] }
             }
         }
         return Result(values: values, grid: UIImage(cgImage: grid), foundGrid: found)
@@ -118,7 +121,7 @@ enum PuzzleScanner {
             while i < s.endIndex {
                 let next = s.index(after: i)
                 if let box = try? text.boundingBox(for: i..<next)?.boundingBox {
-                    out.append(Glyph(char: s[i],
+                    out.append(Glyph(char: upsideDown(observation) ? turnedOver(s[i]) : s[i],
                                      center: CGPoint(x: box.midX, y: 1 - box.midY),
                                      height: box.height))
                 }
@@ -128,36 +131,42 @@ enum PuzzleScanner {
         return out
     }
 
-    /// Reads one cell on its own: cropped inside the grid lines, set on a
-    /// white margin and scaled up, which single digits read far better as.
-    private static func readCell(_ i: Int, of grid: CGImage) -> Int? {
-        let w = CGFloat(grid.width) / 9, h = CGFloat(grid.height) / 9
-        let crop = CGRect(x: CGFloat(i % 9) * w, y: CGFloat(i / 9) * h, width: w, height: h)
-            .insetBy(dx: w * 0.12, dy: h * 0.12).integral
-        guard let cell = grid.cropping(to: crop) else { return nil }
+    /// Vision reads a digit either way up, and a lone 6 or 9 makes sense both
+    /// ways. When it's taken one to be upside down, the corner it calls the
+    /// top left is below the bottom left; the grid's upright, so it's wrong.
+    private static func upsideDown(_ text: VNRecognizedTextObservation) -> Bool {
+        text.topLeft.y < text.bottomLeft.y
+    }
 
-        let side: CGFloat = 160
+    /// What a character read upside down really is.
+    static func turnedOver(_ c: Character) -> Character {
+        switch c {
+        case "6", "b": "9"
+        case "9", "g", "q": "6"
+        default: c
+        }
+    }
+
+    /// The grid redrawn with cells `unit` across, each cropped inside its
+    /// lines and set on white. At four-fifths size, Vision missed some digits
+    /// but misread none; bigger or smaller, it did both.
+    private static func withoutLines(_ grid: CGImage, unit: CGFloat) -> CGImage? {
+        let w = CGFloat(grid.width) / 9, h = CGFloat(grid.height) / 9
+        let size = CGSize(width: unit * 9, height: unit * 9)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
-        let rendered = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { ctx in
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
             UIColor.white.setFill()
-            ctx.fill(CGRect(x: 0, y: 0, width: side, height: side))
-            UIImage(cgImage: cell).draw(in: CGRect(x: side * 0.25, y: side * 0.25, width: side * 0.5, height: side * 0.5))
-        }
-        guard let padded = rendered.cgImage else { return nil }
-
-        for level in [VNRequestTextRecognitionLevel.accurate, .fast] {
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = level
-            request.usesLanguageCorrection = false
-            try? VNImageRequestHandler(cgImage: padded).perform([request])
-            for candidate in request.results?.first?.topCandidates(3) ?? [] {
-                let s = candidate.string.trimmingCharacters(in: .whitespaces)
-                if s.count == 1, let d = digit(s.first!, nearEdge: false) { return d }
+            ctx.fill(CGRect(origin: .zero, size: size))
+            for i in 0..<81 {
+                let (col, row) = (CGFloat(i % 9), CGFloat(i / 9))
+                let crop = CGRect(x: col * w, y: row * h, width: w, height: h).insetBy(dx: w * 0.12, dy: h * 0.12).integral
+                guard let cell = grid.cropping(to: crop) else { continue }
+                UIImage(cgImage: cell).draw(in: CGRect(x: col * unit, y: row * unit, width: unit, height: unit)
+                    .insetBy(dx: unit * 0.1, dy: unit * 0.1))
             }
-        }
-        return nil
+        }.cgImage
     }
 
     // MARK: Placing what was read
