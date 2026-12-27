@@ -524,7 +524,7 @@ fn a_cube_of_arrows_through_the_api() {
     assert_eq!((&first["cleared"], &first["clean"], &first["fewest_misses"]), (&json!(1), &json!(0), &json!(misses)));
 
     // Restarting puts them all back.
-    let dealt = call(&core, "arrows.new", json!({ "level": "tracer" }));
+    let dealt = call(&core, "arrows.new", json!({ "level": "draughter" }));
     for arrow in dealt["arrows"].as_array().unwrap() {
         call(&core, "arrows.tap", json!({ "arrow": arrow["id"] }));
     }

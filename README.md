@@ -163,8 +163,9 @@ An iPhone and iPad app of the time-wasting games I like to play, done better: Su
   back where it was. Misses are counted, but don't end the game.
 - **Turn the cube** by dragging it (a flick keeps it going), or tap one of the letters below to turn
   to that side. Each letter shows how many arrows are on that side, or partly on it.
-- **Five levels**, from Doodler (4 × 4 squares a side, about 32 arrows) to Architect (8 × 8, about
-  68 arrows, some over a dozen squares long). Under a third of them can go at first.
+- **Five levels**: Doodler (4 × 4 squares a side, about 32 arrows), Draughter (6 × 6), Architect
+  (8 × 8), Surveyor (12 × 12) and Cartographer (16 × 16, about 154 arrows, some over 30 squares
+  long). Under a third of them can go at first.
 - **You can't get stuck.** Every cube is dealt so it can be cleared, and an arrow going only ever
   makes space, so there's always one that can go.
 - Each level counts the cubes you've cleared, how many without a miss, and your fewest misses. It

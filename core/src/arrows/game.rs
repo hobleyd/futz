@@ -87,9 +87,10 @@ impl Game {
         Game { id, level, arrows, misses: 0 }
     }
 
-    /// The cube as dealt, as text (what the results keep).
+    /// The cube as dealt, as text (what the results keep). Rows and columns are
+    /// in hex, so they're one character each up to 16 squares a side.
     pub fn puzzle(&self) -> String {
-        let arrow = |a: &Arrow| a.cells.iter().map(|(f, r, c)| format!("{f}{r}{c}")).collect::<Vec<_>>().join("-");
+        let arrow = |a: &Arrow| a.cells.iter().map(|(f, r, c)| format!("{f}{r:x}{c:x}")).collect::<Vec<_>>().join("-");
         self.arrows.iter().map(arrow).collect::<Vec<_>>().join(" ")
     }
 

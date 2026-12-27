@@ -84,6 +84,15 @@ fn a_cube_saved_before_arrows_bent_still_opens() {
 }
 
 #[test]
+fn the_puzzle_text_keeps_big_faces_squares_apart() {
+    let text = |cells: &[Cell]| game(&[cells]).puzzle();
+    assert_eq!(text(&[(0, 1, 3), (0, 2, 3)]), "013-023");
+    assert_eq!(text(&[(0, 1, 11), (0, 1, 12)]), "01b-01c");
+    assert_eq!(text(&[(0, 11, 1), (0, 12, 1)]), "0b1-0c1");
+    assert!(Level::ALL.iter().all(|l| l.size() <= 16), "a hex digit each");
+}
+
+#[test]
 fn every_cube_is_well_covered_and_can_be_cleared() {
     let mut rng = Rng::seeded(11);
     for level in Level::ALL {

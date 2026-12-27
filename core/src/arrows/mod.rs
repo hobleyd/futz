@@ -24,10 +24,10 @@ pub const INKS: usize = 6;
 #[serde(rename_all = "snake_case")]
 pub enum Level {
     Doodler,
-    Tracer,
     Draughter,
-    Engineer,
     Architect,
+    Surveyor,
+    Cartographer,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -40,15 +40,15 @@ pub struct LevelInfo {
 }
 
 impl Level {
-    pub const ALL: [Level; 5] = [Level::Doodler, Level::Tracer, Level::Draughter, Level::Engineer, Level::Architect];
+    pub const ALL: [Level; 5] = [Level::Doodler, Level::Draughter, Level::Architect, Level::Surveyor, Level::Cartographer];
 
     pub fn id(self) -> &'static str {
         match self {
             Level::Doodler => "doodler",
-            Level::Tracer => "tracer",
             Level::Draughter => "draughter",
-            Level::Engineer => "engineer",
             Level::Architect => "architect",
+            Level::Surveyor => "surveyor",
+            Level::Cartographer => "cartographer",
         }
     }
 
@@ -59,30 +59,30 @@ impl Level {
     pub fn name(self) -> &'static str {
         match self {
             Level::Doodler => "Doodler",
-            Level::Tracer => "Tracer",
             Level::Draughter => "Draughter",
-            Level::Engineer => "Engineer",
             Level::Architect => "Architect",
+            Level::Surveyor => "Surveyor",
+            Level::Cartographer => "Cartographer",
         }
     }
 
     pub fn blurb(self) -> &'static str {
         match self {
             Level::Doodler => "A few arrows a side, on the back of an envelope.",
-            Level::Tracer => "Five squares a side. Stay inside the lines.",
             Level::Draughter => "Six squares a side, and the arrows start to bend.",
-            Level::Engineer => "Seven squares a side. Measure twice, tap once.",
             Level::Architect => "Eight squares a side, and long arrows wound round the whole cube.",
+            Level::Surveyor => "Twelve squares a side. Take a good look round before you start.",
+            Level::Cartographer => "Sixteen squares a side, and a whole world of arrows to clear.",
         }
     }
 
     pub fn size(self) -> usize {
         match self {
             Level::Doodler => 4,
-            Level::Tracer => 5,
             Level::Draughter => 6,
-            Level::Engineer => 7,
             Level::Architect => 8,
+            Level::Surveyor => 12,
+            Level::Cartographer => 16,
         }
     }
 
@@ -91,10 +91,10 @@ impl Level {
     pub fn longest(self) -> usize {
         match self {
             Level::Doodler => 3,
-            Level::Tracer => 4,
             Level::Draughter => 5,
-            Level::Engineer => 7,
             Level::Architect => 9,
+            Level::Surveyor => 14,
+            Level::Cartographer => 20,
         }
     }
 
