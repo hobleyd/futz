@@ -98,7 +98,8 @@ struct AnagramGameView: View {
         .task(id: store.feedback?.id) {
             guard store.feedback != nil else { return }
             showFeedback = true
-            try? await Task.sleep(for: .seconds(1.6))
+            // Cancelled by the next guess, whose message this mustn't hide.
+            do { try await Task.sleep(for: .seconds(1.6)) } catch { return }
             showFeedback = false
         }
     }

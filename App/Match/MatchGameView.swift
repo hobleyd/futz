@@ -195,7 +195,8 @@ struct MatchBar: View {
         }
         .task(id: lead) {
             guard lead != nil else { return }
-            try? await Task.sleep(for: .seconds(2.5))
+            // Cancelled by the next change of lead, which this mustn't hide.
+            do { try await Task.sleep(for: .seconds(2.5)) } catch { return }
             lead = nil
         }
         .sensoryFeedback(trigger: lead) { _, now in
