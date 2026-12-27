@@ -66,6 +66,7 @@ struct ArrowsHomeView: View {
             rule("xmark", "If it hits another arrow, it flashes red and goes back where it was. That's a miss.")
             rule("arrow.turn.down.right", "Arrows bend round the cube's edges, so what's in the way may have its head on another side.")
             rule("rotate.3d", "Drag to turn the cube, or tap a letter below it to turn to that side.")
+            rule("plus.magnifyingglass", "Pinch to zoom in on the bigger cubes, then drag to look round.")
             rule("cube", "Clear all six sides. You can't get stuck: there's always an arrow that can go.")
         }
         .frame(maxWidth: .infinity, alignment: .leading)

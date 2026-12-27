@@ -2,7 +2,8 @@ import SwiftUI
 import simd
 
 /// The cube and its arrows. Drag to turn it (a flick keeps it going); tap an
-/// arrow to send it off.
+/// arrow to send it off; pinch to zoom. Zoomed in, turning it is what brings
+/// the rest of it into view.
 struct ArrowCube: View {
     let game: ArrowsGame
     let slides: [ArrowsStore.Slide]
@@ -13,20 +14,40 @@ struct ArrowCube: View {
     /// How the cube was turned when the finger went down, once it's moved
     /// enough to be a drag.
     @State private var held: simd_quatd?
+    @State private var zoom = 1.0
+    /// The zoom when a pinch began.
+    @State private var zoomHeld: Double?
+    /// There's been a pinch since a finger last went down, so what the drag
+    /// makes of its first finger isn't a turn or a tap.
+    @State private var pinched = false
+    /// These go back to false even if the gesture's cancelled.
+    @GestureState private var dragging = false
+    @GestureState private var pinching = false
 
     var body: some View {
         GeometryReader { geo in
             TimelineView(.animation(paused: slides.isEmpty && motion.duration == 0)) { _ in
                 let now = Date()
-                let view = CubeView3D(turn: motion.turn(at: now), size: geo.size, squares: game.level.size)
+                let view = CubeView3D(turn: motion.turn(at: now), size: geo.size, squares: game.level.size, zoom: zoom)
                 Canvas { gc, _ in draw(gc, view, now) }
             }
             .contentShape(Rectangle())
             .gesture(drag(geo.size))
+            .simultaneousGesture(pinch)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Cube")
             .accessibilityChildren { spoken(geo.size) }
         }
+        .onChange(of: pinching) { _, now in
+            if !now { zoomHeld = nil }
+        }
+        .onChange(of: dragging || pinching) { _, now in
+            if !now {
+                held = nil
+                pinched = false
+            }
+        }
+        .onChange(of: game.id) { zoom = 1 }
         .task(id: motion) {
             guard motion.duration > 0 else { return }
             try? await Task.sleep(for: .seconds(motion.duration))
@@ -37,10 +58,13 @@ struct ArrowCube: View {
     // MARK: Turning and tapping
 
     private func drag(_ size: CGSize) -> some Gesture {
-        // A finger across half the cube turns it about a quarter.
-        let radians = 3.4 / max(1, min(size.width, size.height))
+        // A finger across half the cube turns it about a quarter, and less
+        // the bigger it's drawn, so it keeps up with the finger.
+        let radians = 3.4 / max(1, min(size.width, size.height)) / zoom
         return DragGesture(minimumDistance: 0)
+            .updating($dragging) { _, state, _ in state = true }
             .onChanged { value in
+                if pinched { return }
                 let d = value.translation
                 if held == nil {
                     guard hypot(d.width, d.height) > 9 else { return }
@@ -50,15 +74,28 @@ struct ArrowCube: View {
                 motion = .still(CubeMotion.dragged(held, by: CGSize(width: d.width * radians, height: d.height * radians)))
             }
             .onEnded { value in
+                if pinched { return }
                 let turn = motion.turn(at: Date())
                 guard held != nil else {
-                    let view = CubeView3D(turn: turn, size: size, squares: game.level.size)
+                    let view = CubeView3D(turn: turn, size: size, squares: game.level.size, zoom: zoom)
                     if let arrow = view.arrow(at: value.startLocation, among: game.arrows) { onTap(arrow) }
                     return
                 }
                 held = nil
                 if reduceMotion { return }
                 motion = .coasting(from: turn, velocity: CGSize(width: value.velocity.width * radians, height: value.velocity.height * radians), at: Date())
+            }
+    }
+
+    private var pinch: some Gesture {
+        MagnifyGesture()
+            .updating($pinching) { _, state, _ in state = true }
+            .onChanged { value in
+                pinched = true
+                held = nil
+                let from = zoomHeld ?? zoom
+                zoomHeld = from
+                zoom = CubeView3D.clamped(zoom: from * value.magnification)
             }
     }
 

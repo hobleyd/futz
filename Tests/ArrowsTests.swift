@@ -94,6 +94,21 @@ final class CubeGeometryTests: XCTestCase {
         XCTAssertNil(view(CubeFace.all[0].facing).place(at: .zero))
     }
 
+    func testATapFindsTheSquareDrawnThereZoomedIn() throws {
+        let size = CGSize(width: 390, height: 500), turn = CubeFace.all[0].facing
+        let whole = CubeView3D(turn: turn, size: size, squares: 16)
+        let near = CubeView3D(turn: turn, size: size, squares: 16, zoom: 3)
+        let p = CGPoint(x: 9.5, y: 6.5), next = CGPoint(x: 10.5, y: 6.5)
+        let found = try XCTUnwrap(near.place(at: near.project(p, on: 0)))
+        XCTAssertEqual(found.face, 0)
+        XCTAssertEqual(found.at.x, p.x, accuracy: 1e-6)
+        XCTAssertEqual(found.at.y, p.y, accuracy: 1e-6)
+        XCTAssertEqual(near.project(next, on: 0).x - near.project(p, on: 0).x,
+                       3 * (whole.project(next, on: 0).x - whole.project(p, on: 0).x), accuracy: 1e-6)
+        XCTAssertEqual(CubeView3D.clamped(zoom: 0.4), 1)
+        XCTAssertEqual(CubeView3D.clamped(zoom: 9), 4)
+    }
+
     func testATapFindsTheNearestArrow() {
         let v = view(CubeFace.all[0].facing)
         let arrows = FakeArrowsService.arrows

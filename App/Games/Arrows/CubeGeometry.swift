@@ -45,8 +45,12 @@ struct CubeView3D {
     let size: CGSize
     /// Squares along an edge.
     let squares: Int
+    /// How many times bigger than when the whole cube fits.
+    var zoom = 1.0
 
-    private var scale: Double { min(size.width, size.height) / 2 / 1.76 }
+    static func clamped(zoom: Double) -> Double { min(max(zoom, 1), 4) }
+
+    private var scale: Double { min(size.width, size.height) / 2 / 1.76 * zoom }
 
     /// How squarely a face is turned to you: 1 is face on; 0 or less, it's out of sight.
     func facing(_ face: Int) -> Double {

@@ -163,6 +163,8 @@ An iPhone and iPad app of the time-wasting games I like to play, done better: Su
   back where it was. Misses are counted, but don't end the game.
 - **Turn the cube** by dragging it (a flick keeps it going), or tap one of the letters below to turn
   to that side. Each letter shows how many arrows are on that side, or partly on it.
+- **Pinch to zoom**, up to four times, for the bigger cubes. Dragging still turns the cube, which
+  brings the rest of it into view.
 - **Five levels**: Doodler (4 × 4 squares a side, about 32 arrows), Draughter (6 × 6), Architect
   (8 × 8), Surveyor (12 × 12) and Cartographer (16 × 16, about 154 arrows, some over 30 squares
   long). Under a third of them can go at first.
