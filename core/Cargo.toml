@@ -13,6 +13,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.37", features = ["bundled"] }
 getrandom = "0.3"
+jni = { version = "0.21", optional = true }
+
+[features]
+# The Android app's way in (src/jni.rs). scripts/build-rust-android.sh turns it on.
+jni = ["dep:jni"]
 
 [profile.release]
 opt-level = 3

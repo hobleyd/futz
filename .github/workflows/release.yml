@@ -70,6 +70,128 @@ jobs:
           sim=$(xcrun simctl list devices available | grep -E 'iPhone' | grep -Eo '[0-9A-F-]{36}' | head -1)
           xcodebuild test -project Futz.xcodeproj -scheme Futz -destination "id=$sim" CODE_SIGNING_ALLOWED=NO
 
+  # Builds the Android app (which builds the engine for it) and runs its unit
+  # tests, some of them against the real engine. Pull requests don't get the
+  # signing key, so the release build here is signed with a debug one;
+  # android-release builds the one people install.
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # The dictionary (Collins words, so it's not in this repo): lexora's
+      # copy, read with a read-only deploy key.
+      - name: Fetch the dictionary
+        uses: actions/checkout@v7
+        with:
+          repository: hobleyd/lexora
+          ssh-key: ${{ secrets.LEXORA_DEPLOY_KEY }}
+          path: lexora
+          sparse-checkout: db/dictionary.db
+          sparse-checkout-cone-mode: false
+      - name: Install the dictionary
+        run: mkdir -p core/words && mv lexora/db/dictionary.db core/words/dict.db && rm -rf lexora
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install build tools
+        run: |
+          rustup target add aarch64-linux-android x86_64-linux-android
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null
+      - name: Unit tests and a release build
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease
+
+  # Signs the APK and attaches it to the GitHub release for project.yml's
+  # version, making the release if there isn't one. Pushing again without a new
+  # version replaces that release's APK; its tag stays where it was.
+  android-release:
+    needs: [test, build, android]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: android-release
+    steps:
+      - uses: actions/checkout@v7
+      # The dictionary (Collins words, so it's not in this repo): lexora's
+      # copy, read with a read-only deploy key.
+      - name: Fetch the dictionary
+        uses: actions/checkout@v7
+        with:
+          repository: hobleyd/lexora
+          ssh-key: ${{ secrets.LEXORA_DEPLOY_KEY }}
+          path: lexora
+          sparse-checkout: db/dictionary.db
+          sparse-checkout-cone-mode: false
+      - name: Install the dictionary
+        run: mkdir -p core/words && mv lexora/db/dictionary.db core/words/dict.db && rm -rf lexora
+
+      # Fail here, by name. Without a key Gradle would sign with a debug key,
+      # new on every runner, and Android refuses an update whose key changed.
+      - name: Check signing secrets
+        env:
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_BASE_64: ${{ secrets.KEY_BASE_64 }}
+        run: |
+          missing=""
+          for name in KEY_ALIAS KEY_PASSWORD KEY_BASE_64; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing"
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install build tools
+        run: |
+          rustup target add aarch64-linux-android x86_64-linux-android
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null
+
+      - name: Install the signing key
+        env:
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_BASE_64: ${{ secrets.KEY_BASE_64 }}
+        run: |
+          printf '%s' "$KEY_BASE_64" | base64 -d > "$RUNNER_TEMP/keystore.jks"
+          {
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+            echo "storePassword=$KEY_PASSWORD"
+            echo "storeFile=$RUNNER_TEMP/keystore.jks"
+          } > android/key.properties
+
+      - name: Build the APK
+        working-directory: android
+        run: ./gradlew :app:assembleRelease
+
+      - name: Attach it to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -nE 's/^ *MARKETING_VERSION: *"([^"]+)".*/\1/p' project.yml)
+          if [ -z "$version" ]; then
+            echo "::error::No MARKETING_VERSION in project.yml"
+            exit 1
+          fi
+          apk="futz-$version-release.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$apk"
+          if gh release view "$version" > /dev/null 2>&1; then
+            gh release upload "$version" "$apk" --clobber
+          else
+            gh release create "$version" "$apk" --title "futz-$version" --target "$GITHUB_SHA" --generate-notes
+          fi
+
+      - name: Remove signing material
+        if: always()
+        run: rm -f android/key.properties "$RUNNER_TEMP/keystore.jks"
+
   # Uploads to TestFlight only; handing builds to testers is an App Store
   # Connect setting. Push-only, because pull requests don't get the secrets.
   testflight:

@@ -1,6 +1,6 @@
 # Futz
 
-An iPhone and iPad app of the time-wasting games I like to play, done better: Sudoku, Anagrams, Mad Lab, Toy Blocks, Hexes, Bus Stop and Arrows.
+An iPhone, iPad and Android app of the time-wasting games I like to play, done better: Sudoku, Anagrams, Mad Lab, Toy Blocks, Hexes, Bus Stop and Arrows.
 
 ## Sudoku
 
@@ -203,6 +203,8 @@ An iPhone and iPad app of the time-wasting games I like to play, done better: Su
 - **Watch their board in miniature.** Beside the lanes, a thumbnail of the other player's board
   updates after every move; tap it for a bigger look. Sudoku shows which squares they've
   filled, not the digits.
+- **Android phones play iPhones.** They speak the same protocol. An Android phone has to be on
+  the same Wi-Fi as the other one, though: the direct phone-to-phone link is Apple's own.
 - **Matches don't touch your own games.** They run on a second engine with its own saves and
   stats (`Application Support/Futz/Match`), so the puzzle you're part-way through stays put.
 
@@ -241,6 +243,7 @@ An iPhone and iPad app of the time-wasting games I like to play, done better: Su
       db.rs             SQLite: game in progress, results, puzzles dealt
       api/              what the app can call, one module per game
       ffi.rs            the C function Swift calls
+      jni.rs            the same, for Kotlin (the `jni` feature)
     core/bank/sudoku.txt   ~60 puzzles per rule, made by examples/build_bank.rs
     core/words/dict.db     the SharpBlue dictionary: the anagram words and their definitions
                            (not in git: tools/fetch-dictionary.sh)
@@ -258,7 +261,13 @@ An iPhone and iPad app of the time-wasting games I like to play, done better: Su
       Match/            Head to Head: finding phones (Network framework), the
                         messages, who won, the lobby and the match bar
     Tests/              XCTest: the store against a fake, the real engine's contract
-    tools/              icon, install to an iPhone or iPad, simulator
+    android/app/src/
+      main/kotlin/…/futz/
+        core/           Engine (the JNI), fonts, and what the screens share
+        home/ games/ match/   as in App/, file for file where it can be
+      test/             the stores against fakes, the real engine's contract, whole matches
+      androidTest/      what needs a phone: Bonjour, and reading a printed puzzle
+    tools/              icon, install to a phone or tablet, simulator
 
 As in veyra, the Swift app links the engine as a static library and talks to it through a
 single C function (`fz_call(method, json)`, see `core/include/futz_core.h` and `core/src/api/`).
@@ -295,11 +304,30 @@ narrow. On a wide screen Sudoku, Anagrams and Toy Blocks put their controls besi
 Bus Stop is laid out as for a phone and magnified. Front pages keep to a column
 (`comfortableWidth`). An iPad's crosswords are dealt to fit either way up.
 
+### Android
+
+A separate app in Kotlin and Jetpack Compose over the same engine, which it calls through JNI
+(`core/src/jni.rs`). It's laid out as the Swift one is (services, stores, views, `Room`), so a
+change to one is easy to find in the other. What differs:
+
+- **Fonts.** iOS's own (Baskerville, Chalkboard, Didot and so on) aren't on Android, so it ships
+  the nearest free ones. Their licences are in `android/font-licences/`.
+- **Scanning a puzzle.** Google's document camera and ML Kit in place of VisionKit and Vision.
+  `GridFinder` finds the grid's corners, which Vision does by itself.
+- **Head to Head.** `NsdManager` for Bonjour, and Bouncy Castle for TLS with a shared key, as
+  Android's own TLS hasn't the cipher iOS offers. `match/SwiftEnum.kt` writes messages the way
+  Swift's `Codable` does. If you change `MatchMessage` or `MatchFrame`, change both, and raise the
+  protocol version in both.
+
+Its version is `MARKETING_VERSION` in `project.yml`, the same as the iOS app's.
+
 ### Adding a game
 
 Add `core/src/<game>/` and `core/src/api/<game>.rs` (methods prefixed `<game>.`, added to
 `HANDLERS`), then `App/Games/<Game>/` with a service, a store and views. Finally, add an entry
-and routes in `App/Home/HomeView.swift`.
+and routes in `App/Home/HomeView.swift`. For Android, the same under
+`android/app/src/main/kotlin/au/com/sharpblue/futz/games/`, with its routes in `home/Navigator.kt`,
+`home/HomeScreen.kt` and `MainActivity.kt`.
 
 ## Building
 
@@ -331,14 +359,42 @@ To run it:
 `ios-device.sh` installs with `xcrun devicectl`, which installs over the existing app and keeps
 its data. Never uninstall Futz to reinstall it: that deletes your game in progress and stats.
 
+### Android
+
+You need the Android SDK with NDK 28.2.13676358 (Android Studio installs both), and Rust with
+the Android targets. Gradle builds the engine itself (`scripts/build-rust-android.sh`).
+
+    rustup target add aarch64-linux-android x86_64-linux-android
+
+    tools/android-device.sh               # release build, on the one connected phone
+    tools/android-debug.sh                # debug build, on a phone or emulator
+    tools/android-debug.sh FUTZ_DEBUG_LAB=chemist   # straight to a screen: see DebugLaunch.kt
+
+Both install over the top, which keeps the app's data. A release is signed with the key that
+`android/key.properties` describes (`keyAlias`, `keyPassword`, `storeFile`, `storePassword`; not in
+git), or with the debug key if there isn't one.
+
+    cd android
+    ./gradlew :app:testDebugUnitTest            # on this computer, engine and all
+    ./gradlew :app:connectedDebugAndroidTest    # on a phone or emulator; uninstalls Futz after
+
+The last deletes Futz's data on that phone, so use an emulator. To play the Android match code
+against the real iOS app, build that into a simulator, then:
+
+    FUTZ_INTEROP=<simulator UDID> ./gradlew :app:testDebugUnitTest --tests '*MatchInteropTest'
+
 ## Releases
 
-Every push to `main` runs `.github/workflows/release.yml`. It tests the engine, builds the app,
-runs the Swift tests, and uploads a signed build to TestFlight. Pull requests run the tests and
-the build only. Each job fetches the dictionary from the private lexora repo's
-`db/dictionary.db`, with a read-only deploy key whose private half is the `LEXORA_DEPLOY_KEY`
-secret. The build number is the workflow run number. The upload needs these repository
-secrets, the same ones veyra uses:
+Every push to `main` runs `.github/workflows/release.yml`. It tests the engine, builds both apps,
+runs their tests, uploads a signed iOS build to TestFlight, and attaches a signed
+`futz-<version>-release.apk` to the GitHub release for the version in `project.yml`, making the
+release if there isn't one. Pushing again without a new version replaces that APK. Pull requests
+run the tests and the builds only.
+
+Each job fetches the dictionary from the private lexora repo's `db/dictionary.db`, with a
+read-only deploy key whose private half is the `LEXORA_DEPLOY_KEY` secret. The APK includes that
+dictionary. The iOS build number is the workflow run number. Releasing needs these repository
+secrets, named as in the other apps:
 
 | Secret | Contents |
 |---|---|
@@ -346,12 +402,16 @@ secrets, the same ones veyra uses:
 | `IOS_DIST_CERT_PASSWORD` | Password of that `.p12` |
 | `IOS_PROVISIONING_PROFILE_B64` | App Store profile named `Futz App Store` for `au.com.sharpblue.futz`, base64 |
 | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` | App Store Connect API key used for the upload |
+| `KEY_BASE_64`, `KEY_ALIAS`, `KEY_PASSWORD` | Android signing keystore as base64, its key's alias, and the password of both |
 
 Push them from `../ansible` like the other apps. Add `hobleyd/futz` with
 `credentials: [distribution, asc_key]` to `roles/apple_signing/defaults/main.yml`, then run
 `scripts/add_provisioning_profile.sh <profile> --repo hobleyd/futz --secret IOS_PROVISIONING_PROFILE_B64`.
 The upload also needs an App ID and an app record for `au.com.sharpblue.futz` in App Store
 Connect.
+
+The Android key is SharpBlue's shared one, which ishtar's playbook pushes (`roles/android_signing`).
+Don't change it, because Android won't install an update signed with a different one.
 
 ## Known limits
 

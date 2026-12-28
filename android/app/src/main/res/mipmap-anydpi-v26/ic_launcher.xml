@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- icon_full (tools/gen_icon.swift) fills its square, so it is the whole background. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/icon_full" />
+    <foreground android:drawable="@android:color/transparent" />
+</adaptive-icon>

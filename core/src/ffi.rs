@@ -56,26 +56,28 @@ pub unsafe extern "C" fn fz_open(data_dir: *const c_char, error: *mut *mut c_cha
 /// `core` must come from `fz_open`; the strings must be NUL-terminated.
 #[no_mangle]
 pub unsafe extern "C" fn fz_call(core: *const Core, method: *const c_char, args: *const c_char) -> *mut c_char {
-    if core.is_null() {
-        return into_c(error_json(None, "engine not open"));
-    }
-    let core = &*core;
-    let method = text(method);
-    let args_text = text(args);
-    let args: Value = if args_text.is_empty() {
+    into_c(answer(core.as_ref(), &text(method), &text(args)))
+}
+
+/// Calls `method` with JSON `args` (or none, if it's empty): the answer, as
+/// `fz_call` and the Android app's `Native.call` (`jni.rs`) give it.
+pub(crate) fn answer(core: Option<&Core>, method: &str, args: &str) -> String {
+    let Some(core) = core else {
+        return error_json(None, "engine not open");
+    };
+    let args: Value = if args.is_empty() {
         Value::Object(Default::default())
     } else {
-        match serde_json::from_str(&args_text) {
+        match serde_json::from_str(args) {
             Ok(v) => v,
-            Err(e) => return into_c(error_json(None, &format!("bad arguments: {e}"))),
+            Err(e) => return error_json(None, &format!("bad arguments: {e}")),
         }
     };
-    let out = match catch_unwind(AssertUnwindSafe(|| core.call(&method, &args))) {
+    match catch_unwind(AssertUnwindSafe(|| core.call(method, &args))) {
         Ok(Ok(v)) => json!({ "ok": v }).to_string(),
         Ok(Err(e)) => error_json(e.code, &e.message),
         Err(_) => error_json(None, &format!("the engine crashed in {method}")),
-    };
-    into_c(out)
+    }
 }
 
 /// # Safety

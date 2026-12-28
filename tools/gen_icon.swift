@@ -1,5 +1,10 @@
 // Draws the app icon: `swift tools/gen_icon.swift App/Assets.xcassets/AppIcon.appiconset/icon-1024.png`
 //
+// Android cuts its icons to whatever shape the phone likes, all of them round
+// the middle two thirds, so its one is drawn smaller:
+//   swift tools/gen_icon.swift icon.png 0.55
+//   sips -z 432 432 icon.png --out android/app/src/main/res/drawable-nodpi/icon_full.png
+//
 // Idle hands are the devil's workshop: a brass hourglass with devil's horns,
 // running with embers instead of sand, on the home page's soot and oxblood.
 
@@ -54,7 +59,8 @@ func brassBar(_ rect: CGRect, radius: CGFloat) {
 // the drawing runs from the bottom cap (178) to the horns' tips (~990).
 ctx.saveGState()
 ctx.translateBy(x: 512, y: 512)
-ctx.scaleBy(x: 0.9, y: 0.9)
+let scale = CommandLine.arguments.count > 2 ? CGFloat(Double(CommandLine.arguments[2])!) : 0.9
+ctx.scaleBy(x: scale, y: scale)
 ctx.translateBy(x: -512, y: -584)
 
 // Devil's horns on the top cap: thick at the root, sweeping out, then
