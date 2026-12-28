@@ -47,6 +47,8 @@ data class BusGame(
     val stops: List<BusVehicle?>,
     /** People carried over the whole game. */
     val carried: Int,
+    /** A bus has been sent this level, and can be taken back. */
+    val canUndo: Boolean,
     val over: Boolean,
 )
 
@@ -165,6 +167,7 @@ interface BusService {
     suspend fun current(): BusGame?
     suspend fun newGame(start: String): BusGame
     suspend fun send(bus: Int): BusSendResult
+    suspend fun undo(): BusGame
 }
 
 /** `BusService` over the Rust engine (`bus.*` in core/src/api/bus.rs). */
@@ -173,4 +176,5 @@ class EngineBusService(private val engine: EngineCalling) : BusService {
     override suspend fun current(): BusGame? = engine.ask("bus.current")
     override suspend fun newGame(start: String): BusGame = engine.ask("bus.new", "start" to start)
     override suspend fun send(bus: Int): BusSendResult = engine.ask("bus.send", "bus" to bus)
+    override suspend fun undo(): BusGame = engine.ask("bus.undo")
 }

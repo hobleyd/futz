@@ -180,6 +180,46 @@ fn a_game_saved_before_there_were_starts_still_loads() {
     let g = Game::new("t".into(), Start::Learner, &mut Rng::seeded(13));
     let mut old = serde_json::to_value(&g).unwrap();
     old.as_object_mut().unwrap().remove("start");
+    old.as_object_mut().unwrap().remove("history");
     let back: Game = serde_json::from_value(old).unwrap();
     assert_eq!((back.start, back.level), (Start::Learner, 1));
+    assert!(!back.view().can_undo);
+}
+
+#[test]
+fn undo_goes_back_a_bus_at_a_time_to_the_start_of_the_level() {
+    let mut rng = Rng::seeded(14);
+    let mut g = Game::new("t".into(), Start::Learner, &mut rng);
+    assert!(!g.undo(), "nothing sent yet");
+    for id in solve(&g.yard).unwrap() {
+        g.send(id, &mut rng);
+    }
+    assert_eq!(g.level, 2);
+    assert!(!g.view().can_undo && !g.undo(), "a finished level stays finished");
+
+    let mut before = Vec::new();
+    let plan = solve(&g.yard).unwrap();
+    for &id in &plan[..plan.len() - 1] {
+        before.push((g.yard.clone(), g.carried));
+        g.send(id, &mut rng);
+    }
+    assert!(g.send(999, &mut rng).steps.is_empty(), "a refused bus isn't a move to take back");
+    assert_eq!(g.history.len(), before.len());
+    while let Some(was) = before.pop() {
+        assert!(g.view().can_undo && g.undo());
+        assert_eq!((g.yard.clone(), g.carried), was);
+    }
+    assert!(!g.view().can_undo);
+}
+
+#[test]
+fn a_game_thats_over_cant_be_undone() {
+    let mut rng = Rng::seeded(15);
+    let mut g = Game::new("t".into(), Start::Learner, &mut rng);
+    g.yard = yard([&[3, 3, 3, 3, 0, 0, 0, 0], &[1, 1, 1, 1, 2, 2, 2, 2]], &[&[0], &[2], &[2], &[3], &[1]]);
+    for id in 0..3 {
+        g.send(id, &mut rng);
+    }
+    assert!(g.over);
+    assert!(!g.view().can_undo && !g.undo());
 }

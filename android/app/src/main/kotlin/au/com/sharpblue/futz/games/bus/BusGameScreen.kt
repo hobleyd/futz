@@ -146,6 +146,7 @@ fun BusGameScreen(store: BusStore, onBack: () -> Unit) {
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 BlindText("Level ${scene.level}")
+                UndoButton(store.game?.canUndo == true) { go { store.undo() } }
                 Spacer(Modifier.weight(1f))
                 Figure("Carried", scene.carried)
                 Figure("Buses left", scene.busesLeft)
@@ -155,8 +156,8 @@ fun BusGameScreen(store: BusStore, onBack: () -> Unit) {
                 val zoom = StreetPlan.zoom(room)
                 val density = LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides Density(density.density * zoom, 1f)) {
-                    AnimatedContent(scene, Modifier.fillMaxSize(), transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(300)) },
-                        contentKey = { "${store.game?.id}-${it.level}" }, label = "level") { shown ->
+                    AnimatedContent(scene to store.undos, Modifier.fillMaxSize(), transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(300)) },
+                        contentKey = { (shown, undos) -> "${store.game?.id}-${shown.level}-$undos" }, label = "level") { (shown) ->
                         StreetScene(shown, remember(room, shown.level, shown.depth) { StreetPlan(room.width / zoom, room.height / zoom, shown) }, store.refused) { bus -> go { store.send(bus) } }
                     }
                 }
@@ -174,6 +175,18 @@ fun BusGameScreen(store: BusStore, onBack: () -> Unit) {
         AnimatedVisibility(store.ended, Modifier.align(Alignment.Center), enter = scaleIn(spring(0.8f, 400f), 0.9f) + fadeIn()) { TheEnd(); GameOver(store, scene, ::again, onBack) }
     }
     if (replacing) Confirm("Start a new game?", "Start", "You'll go back to level ${store.game?.start?.level ?: 1}.", { replacing = false }) { again() }
+}
+
+/** Up by the level, not under the depot, which needs all the height there is. */
+@Composable
+private fun UndoButton(enabled: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    val ink = Street.ink.a(if (enabled) 1f else 0.35f)
+    Row(Modifier.press(enabled, onClick = onClick).background(Street.card, shape).border(1.dp, ink.a(if (enabled) 0.4f else 0.15f), shape).padding(horizontal = 12.dp, vertical = 9.dp),
+        Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+        Ic(Sym.undo, 18, ink)
+        Sign("Undo", 16, ink)
+    }
 }
 
 @Composable

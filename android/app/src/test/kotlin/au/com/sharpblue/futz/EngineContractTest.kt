@@ -196,6 +196,8 @@ class EngineContractTest {
         var game = bus.newGame("village")
         assertEquals(5, game.level)
         assertEquals(game.lanes.sumOf { it.size } * game.seats, game.queues.sumOf { it.people.size })
+        assertTrue(bus.send(game.lanes.firstNotNullOf { it.firstOrNull() }.id).game.canUndo)
+        assertEquals(game, bus.undo())
         // Played to the end, the scene the steps make is always the engine's.
         while (!game.over) {
             val out = bus.send(game.lanes.firstNotNullOf { it.firstOrNull() }.id)

@@ -60,7 +60,7 @@ struct BusGameView: View {
                     }
                     .scaleEffect(zoom, anchor: .topLeading)
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.38), value: scene)
-                    .id("\(store.game?.id ?? "")-\(scene.level)")
+                    .id("\(store.game?.id ?? "")-\(scene.level)-\(store.undos)")
                     .transition(.opacity)
                 }
             }
@@ -84,16 +84,38 @@ struct BusGameView: View {
         .animation(.spring(duration: 0.35), value: store.cleared)
         .animation(.spring(duration: 0.35), value: store.ended)
         .animation(.easeInOut(duration: 0.3), value: scene.level)
+        .animation(.easeInOut(duration: 0.3), value: store.undos)
     }
 
     private func status(_ scene: BusScene) -> some View {
         HStack {
             BlindText(text: "Level \(scene.level)")
+            undoButton
             Spacer()
             figure("Carried", scene.carried)
             figure("Buses left", scene.busesLeft)
         }
         .padding(.horizontal, 14)
+    }
+
+    /// Up here, not under the depot, which needs all the height there is.
+    private var undoButton: some View {
+        let enabled = store.game?.canUndo == true
+        return Button { Task { await store.undo() } } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "arrow.uturn.backward").font(.subheadline.weight(.bold))
+                Text("Undo").font(Street.font(16)).lineLimit(1).fixedSize()
+            }
+            .foregroundStyle(Street.ink.opacity(enabled ? 1 : 0.35))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Street.card, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Street.ink.opacity(enabled ? 0.4 : 0.15), lineWidth: 1))
+            .contentShape(Rectangle().inset(by: -5))
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .padding(.leading, 4)
     }
 
     private func figure(_ name: String, _ value: Int) -> some View {

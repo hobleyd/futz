@@ -24,6 +24,8 @@ final class BusStore {
     private(set) var newBest = false
     /// The last bus tapped that couldn't go.
     private(set) var refused: Refusal?
+    /// Counts the undos: after each, the street's drawn afresh.
+    private(set) var undos = 0
     var error: String?
     private(set) var busy = false
 
@@ -127,6 +129,20 @@ final class BusStore {
                 catalog = try? await service.catalog()
             }
             play(beats)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Takes back the last bus sent this level. Anything it's still doing on
+    /// screen is dropped.
+    func undo() async {
+        guard let game, game.canUndo else { return }
+        do {
+            let back = try await service.undo()
+            guard self.game?.id == game.id else { return }
+            setGame(back)
+            undos += 1
         } catch {
             self.error = error.localizedDescription
         }

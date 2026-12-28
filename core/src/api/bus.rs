@@ -6,6 +6,7 @@
 //! - `bus.new {start}`: starts a game there
 //! - `bus.send {bus}`: sends that bus to a free stop: `{steps, cleared, game}`.
 //!   When `cleared`, `game` is already at the start of the next level.
+//! - `bus.undo`: the game, with the last bus sent this level taken back
 //! - `bus.abandon`
 //!
 //! A finished game is recorded and its save cleared; it's filed
@@ -37,6 +38,7 @@ pub fn handle(core: &Core, method: &str, args: &Value) -> Option<Result<Value>> 
         "current" => core.load_bus().map(|g| g.map_or(Value::Null, |g| json!(g.view()))),
         "new" => new_game(core, args),
         "send" => send(core, args),
+        "undo" => undo(core),
         "abandon" => core.db().clear(GAME).map(|_| Value::Null),
         _ => Err(Error::new(format!("unknown method bus.{method}"))),
     })
@@ -94,4 +96,13 @@ fn send(core: &Core, args: &Value) -> Result<Value> {
     *core.rng() = rng;
     core.store_bus(&game)?;
     Ok(json!({ "steps": sent.steps, "cleared": sent.cleared, "game": game.view() }))
+}
+
+fn undo(core: &Core) -> Result<Value> {
+    let _turn = core.play.lock().unwrap_or_else(|e| e.into_inner());
+    let mut game = core.load_bus()?.ok_or_else(|| Error::new("There's no game of Bus Stop in progress."))?;
+    if game.undo() {
+        core.store_bus(&game)?;
+    }
+    Ok(json!(game.view()))
 }

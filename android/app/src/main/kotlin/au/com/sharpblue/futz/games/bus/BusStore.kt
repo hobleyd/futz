@@ -41,6 +41,10 @@ class BusStore(val service: BusService, private val scope: CoroutineScope = appS
     var refused by mutableStateOf<Refusal?>(null)
         private set
 
+    /** Counts the undos: after each, the street's drawn afresh. */
+    var undos by mutableStateOf(0)
+        private set
+
     /** A plain class: each is only equal to itself. */
     class Refusal(val bus: Int)
 
@@ -119,6 +123,17 @@ class BusStore(val service: BusService, private val scope: CoroutineScope = appS
                 catalog = runCatching { service.catalog() }.getOrNull()
             }
             play(beats)
+        }
+    }
+
+    /** Takes back the last bus sent this level. Anything it's still doing on screen is dropped. */
+    suspend fun undo() {
+        val game = game?.takeIf { it.canUndo } ?: return
+        trying {
+            val back = service.undo()
+            if (this.game?.id != game.id) return@trying
+            deal(back)
+            undos += 1
         }
     }
 

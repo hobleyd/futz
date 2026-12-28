@@ -153,12 +153,19 @@ class FakeBusService(results: List<BusSendResult> = emptyList(), private val lan
         return results.removeFirstOrNull() ?: BusSendResult(emptyList(), false, game())
     }
 
+    var undone = 0
+    /** Back to the game in progress, as it was loaded. */
+    override suspend fun undo(): BusGame {
+        undone += 1
+        return current()
+    }
+
     companion object {
         private val LEARNER = BusStart("learner", "Learner Driver", "", 1, 1, 1)
 
         /** One red bus in the depot, and four people in red, two in each queue. */
-        fun game(id: String = "bus1", level: Int = 1, over: Boolean = false, lanes: List<List<BusVehicle>> = listOf(listOf(BusVehicle(0, 0, 0)))) =
-            BusGame(id, LEARNER, level, 4, listOf(BusQueue(listOf(0, 0), 0), BusQueue(listOf(0, 0), 0)), lanes, listOf(null, null, null), (level - 1) * 4, over)
+        fun game(id: String = "bus1", level: Int = 1, canUndo: Boolean = false, over: Boolean = false, lanes: List<List<BusVehicle>> = listOf(listOf(BusVehicle(0, 0, 0)))) =
+            BusGame(id, LEARNER, level, 4, listOf(BusQueue(listOf(0, 0), 0), BusQueue(listOf(0, 0), 0)), lanes, listOf(null, null, null), (level - 1) * 4, canUndo, over)
 
         /** That bus sent, filled and gone. */
         val STEPS = listOf(BusStep(BusStep.Kind.Sent, 0, 0)) + listOf(0, 1, 0, 1).map { BusStep(BusStep.Kind.Boarded, 0, 0, it) } + BusStep(BusStep.Kind.Left, 0, 0)

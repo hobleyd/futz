@@ -8,6 +8,7 @@ final class FakeBusService: BusService, @unchecked Sendable {
     private var results: [BusSendResult]
     private(set) var sent: [Int] = []
     private(set) var started: [String] = []
+    private(set) var undone = 0
     var fail = false
 
     private let lanes: Int
@@ -20,10 +21,10 @@ final class FakeBusService: BusService, @unchecked Sendable {
     static let learner = BusStart(id: "learner", name: "Learner Driver", blurb: "", level: 1, colours: 1, buses: 1)
 
     /// One red bus in the depot, and four people in red, two in each queue.
-    static func game(id: String = "bus1", level: Int = 1, over: Bool = false,
+    static func game(id: String = "bus1", level: Int = 1, canUndo: Bool = false, over: Bool = false,
                      lanes: [[BusVehicle]] = [[BusVehicle(id: 0, colour: 0, aboard: 0)]]) -> BusGame {
         BusGame(id: id, start: learner, level: level, seats: 4, queues: [BusQueue(people: [0, 0], gone: 0), BusQueue(people: [0, 0], gone: 0)],
-                lanes: lanes, stops: [nil, nil, nil], carried: (level - 1) * 4, over: over)
+                lanes: lanes, stops: [nil, nil, nil], carried: (level - 1) * 4, canUndo: canUndo, over: over)
     }
 
     /// That bus sent, filled and gone.
@@ -47,5 +48,11 @@ final class FakeBusService: BusService, @unchecked Sendable {
             sent.append(bus)
             return results.isEmpty ? BusSendResult(steps: [], cleared: false, game: Self.game()) : results.removeFirst()
         }
+    }
+
+    /// Back to the game in progress, as it was loaded.
+    func undo() async throws -> BusGame {
+        lock.withLock { undone += 1 }
+        return Self.game(lanes: (0..<lanes).map { [BusVehicle(id: $0, colour: 0, aboard: 0)] })
     }
 }

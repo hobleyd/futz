@@ -643,6 +643,22 @@ class BusStoreTest {
         assertEquals(BusScene(FakeBusService.game("bus2")), store.scene)
     }
 
+    @Test fun `undo drops what the bus was doing`() = runBlocking {
+        val sent = BusSendResult(FakeBusService.STEPS, false, FakeBusService.game(canUndo = true, lanes = listOf(emptyList())))
+        val (store, fake) = store(listOf(sent), 1.0)
+        val before = store.scene
+        store.undo()
+        assertEquals("nothing to take back", 0, fake.undone)
+        store.send(0)
+        assertNotEquals(before, store.scene)
+        store.undo()
+        assertEquals(1, fake.undone)
+        assertEquals(1, store.undos)
+        assertEquals(before, store.scene)
+        delay(1400)
+        assertEquals("nobody boards a bus that's been taken back", before, store.scene)
+    }
+
     @Test fun `a game starts where asked, or reports an error`() = runBlocking {
         val (store, fake) = store()
         assertTrue(store.start("rush_hour"))

@@ -51,6 +51,8 @@ struct BusGame: Codable, Equatable, Sendable {
     let stops: [BusVehicle?]
     /// People carried over the whole game.
     let carried: Int
+    /// A bus has been sent this level, and can be taken back.
+    let canUndo: Bool
     let over: Bool
 }
 

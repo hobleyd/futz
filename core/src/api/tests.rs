@@ -311,6 +311,7 @@ fn a_game_of_blocks_through_the_api() {
 fn a_game_of_bus_stop_through_the_api() {
     let core = core();
     assert!(core.call("bus.send", &json!({ "bus": 0 })).is_err(), "no game yet");
+    assert!(core.call("bus.undo", &json!({})).is_err());
     let mut game = call(&core, "bus.new", json!({ "start": "village" }));
     assert_eq!(game["level"], 5);
     assert!(core.call("bus.new", &json!({ "start": "the_moon" })).is_err());
@@ -318,6 +319,13 @@ fn a_game_of_bus_stop_through_the_api() {
     assert_eq!(call(&core, "bus.current", json!({}))["id"], game["id"]);
     let refused = call(&core, "bus.send", json!({ "bus": 999 }));
     assert_eq!(refused["steps"], json!([]));
+    assert_eq!(refused["game"]["can_undo"], false);
+
+    let lane = game["lanes"].as_array().unwrap().iter().find(|l| l.as_array().is_some_and(|l| !l.is_empty())).unwrap();
+    let sent = call(&core, "bus.send", json!({ "bus": lane[0]["id"] }));
+    assert_eq!(sent["game"]["can_undo"], true);
+    assert_eq!(call(&core, "bus.undo", json!({})), game);
+    assert_eq!(call(&core, "bus.current", json!({})), game, "and it's saved");
 
     // Send the front bus of the first lane with one in it, until it's over.
     let mut sends = 0;

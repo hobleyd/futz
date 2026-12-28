@@ -106,6 +106,11 @@ impl Yard {
         best.map(|(_, i)| i)
     }
 
+    /// People who've boarded, this level.
+    pub fn boarded(&self) -> usize {
+        self.queues.iter().map(|q| q.gone).sum()
+    }
+
     /// Every bus has left.
     pub fn done(&self) -> bool {
         self.buses_left() == 0

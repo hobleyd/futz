@@ -7,6 +7,7 @@ protocol BusService: Sendable {
     func current() async throws -> BusGame?
     func newGame(start: String) async throws -> BusGame
     func send(bus: Int) async throws -> BusSendResult
+    func undo() async throws -> BusGame
 }
 
 /// `BusService` over the Rust engine (`bus.*` in core/src/api/bus.rs).
@@ -28,5 +29,9 @@ struct EngineBusService: BusService {
 
     func send(bus: Int) async throws -> BusSendResult {
         try await engine.call("bus.send", ["bus": bus], as: BusSendResult.self)
+    }
+
+    func undo() async throws -> BusGame {
+        try await engine.call("bus.undo", [:], as: BusGame.self)
     }
 }

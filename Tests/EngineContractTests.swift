@@ -230,6 +230,12 @@ final class EngineContractTests: XCTestCase {
         XCTAssertEqual(game.stops.count, 3)
         XCTAssertEqual(game.queues.map(\.people.count).reduce(0, +), game.lanes.joined().count * game.seats)
 
+        let front = try XCTUnwrap(game.lanes.compactMap(\.first).first)
+        let sent = try await bus.send(bus: front.id)
+        XCTAssertTrue(sent.game.canUndo)
+        let undone = try await bus.undo()
+        XCTAssertEqual(undone, game)
+
         // Played to the end, the scene the steps make is always the engine's.
         while !game.over {
             var scene = BusScene(game)

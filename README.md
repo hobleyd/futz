@@ -152,7 +152,8 @@ don't count. With Reduce Motion on (or Android's animations off) it's just the a
 - **Five places to start**: Learner Driver (level 1), Village Run (5), Cross Town (9), Rush Hour
   (13) and Last Bus Home (17), all open from the off. The levels go up from there, and each start
   counts its games and keeps the furthest level you've reached from it.
-- **It's over when every stop has a bus and none matches either person at the front.**
+- **It's over when every stop has a bus and none matches either person at the front.** Until then,
+  undo as often as you like, a bus at a time, back to the start of the level.
 - **Every level can be finished.** Futz makes each one by working out a way through, then checks
   it with a search. Sending whichever bus suits the front of a queue finishes nearly every level
   1, about half of level 8 and a fifth of level 17: look further back, and at what's parked

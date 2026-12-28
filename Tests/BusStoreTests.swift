@@ -105,6 +105,22 @@ final class BusStoreTests: XCTestCase {
         XCTAssertEqual(store.scene, BusScene(FakeBusService.game(id: "bus2")))
     }
 
+    func testUndoDropsWhatTheBusWasDoing() async {
+        let sent = BusSendResult(steps: FakeBusService.steps, cleared: false, game: FakeBusService.game(canUndo: true, lanes: [[]]))
+        let (store, fake) = await store([sent], pace: 1)
+        let before = store.scene
+        await store.undo()
+        XCTAssertEqual(fake.undone, 0, "nothing to take back")
+        await store.send(0)
+        XCTAssertNotEqual(store.scene, before)
+        await store.undo()
+        XCTAssertEqual(fake.undone, 1)
+        XCTAssertEqual(store.undos, 1)
+        XCTAssertEqual(store.scene, before)
+        try? await Task.sleep(for: .milliseconds(1400))
+        XCTAssertEqual(store.scene, before, "nobody boards a bus that's been taken back")
+    }
+
     func testAGameStartsWhereAsked() async {
         let (store, fake) = await store()
         let ok = await store.start("rush_hour")
