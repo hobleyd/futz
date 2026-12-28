@@ -62,7 +62,7 @@ private fun LevelRow(entry: ArrowsCatalog.Entry, onClick: () -> Unit) =
                 entry.clean > 0 -> " · ${entry.clean} without a miss"
                 entry.fewestMisses != null -> " · fewest misses ${entry.fewestMisses}"
                 else -> ""
-            }, 12, color = DrawingOffice.highlighter)
+            } + entry.bestSeconds?.let { " · fastest ${formatDuration(it)}" }.orEmpty(), 12, color = DrawingOffice.highlighter)
         }
         Ic(Sym.chevronRight, 20, DrawingOffice.faint.a(0.7f))
     }

@@ -12,14 +12,15 @@ final class FakeArrowsService: ArrowsService, @unchecked Sendable {
     private var left = FakeArrowsService.arrows
     private var misses = 0
     private(set) var taps: [Int] = []
+    private(set) var elapsed = 0.0
 
     private func view() -> ArrowsGame {
-        ArrowsGame(id: "cube1", level: Self.level, arrows: left, total: 2, misses: misses, solved: left.isEmpty)
+        ArrowsGame(id: "cube1", level: Self.level, arrows: left, total: 2, misses: misses, elapsed: elapsed, solved: left.isEmpty)
     }
 
     func catalog() async throws -> ArrowsCatalog {
         lock.withLock {
-            ArrowsCatalog(levels: [.init(level: Self.level, cleared: left.isEmpty ? 1 : 0, clean: 0, fewestMisses: nil)], inProgress: !left.isEmpty)
+            ArrowsCatalog(levels: [.init(level: Self.level, cleared: left.isEmpty ? 1 : 0, clean: 0, fewestMisses: nil, bestSeconds: nil)], inProgress: !left.isEmpty)
         }
     }
 
@@ -30,8 +31,16 @@ final class FakeArrowsService: ArrowsService, @unchecked Sendable {
         return try await restart()
     }
 
-    func tap(arrow: Int) async throws -> ArrowsTapResult {
+    func saveTime(elapsed: Double) async throws -> ArrowsGame {
         lock.withLock {
+            self.elapsed = elapsed
+            return view()
+        }
+    }
+
+    func tap(arrow: Int, elapsed: Double) async throws -> ArrowsTapResult {
+        lock.withLock {
+            self.elapsed = elapsed
             taps.append(arrow)
             let hit = arrow == 0 && left.contains { $0.id == 1 } ? 1 : nil
             if hit == nil { left.removeAll { $0.id == arrow } } else { misses += 1 }
@@ -43,6 +52,7 @@ final class FakeArrowsService: ArrowsService, @unchecked Sendable {
         lock.withLock {
             left = Self.arrows
             misses = 0
+            elapsed = 0
             return view()
         }
     }

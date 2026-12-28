@@ -5,6 +5,7 @@ import SwiftUI
 struct ArrowsGameView: View {
     @Bindable var store: ArrowsStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var motion = CubeMotion.still(CubeFace.all[0].facing)
     @State private var confirmRestart = false
@@ -27,7 +28,13 @@ struct ArrowsGameView: View {
         .confirmationDialog("Start this cube again?", isPresented: $confirmRestart, titleVisibility: .visible) {
             Button("Restart", role: .destructive) { Task { await store.restart() } }
         } message: {
-            Text("Every arrow goes back, and the misses are forgotten.")
+            Text("Every arrow goes back, and the misses and time start again.")
+        }
+        // The clock runs while the cube's on screen.
+        .onAppear { store.resumeClock() }
+        .onDisappear { Task { await store.pauseClock() } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { store.resumeClock() } else { Task { await store.pauseClock() } }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: store.game?.arrows.count) { old, new in (new ?? 0) < (old ?? 0) }
         .sensoryFeedback(.error, trigger: store.game?.misses) { old, new in (new ?? 0) > (old ?? 0) }
@@ -59,6 +66,13 @@ struct ArrowsGameView: View {
         return HStack {
             Text("\(game.arrows.count) of \(game.total) left")
             Spacer()
+            if game.elapsed != nil {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text(formatDuration(store.elapsed(at: context.date)))
+                }
+                .foregroundStyle(DrawingOffice.faint)
+                Spacer()
+            }
             Label("\(game.misses) \(game.misses == 1 ? "miss" : "misses")", systemImage: "xmark")
                 .foregroundStyle(missing ? DrawingOffice.redPencil : DrawingOffice.faint)
                 .scaleEffect(missing && !reduceMotion ? 1.15 : 1, anchor: .trailing)
@@ -98,10 +112,16 @@ struct ArrowsGameView: View {
         }
     }
 
+    private func summary(_ game: ArrowsGame) -> String {
+        let time = game.elapsed.map { " in \(formatDuration($0))" } ?? ""
+        let misses = game.misses == 0 ? "and not one miss" : "\(game.misses) \(game.misses == 1 ? "miss" : "misses")"
+        return "\(game.total) arrows\(time), \(misses)."
+    }
+
     private func solved(_ game: ArrowsGame) -> some View {
         VStack(spacing: 12) {
             Text("Cube cleared").font(DrawingOffice.font(24, weight: .bold))
-            Text(game.misses == 0 ? "\(game.total) arrows, and not one miss." : "\(game.total) arrows, \(game.misses) \(game.misses == 1 ? "miss" : "misses").")
+            Text(summary(game))
                 .font(.subheadline)
                 .foregroundStyle(DrawingOffice.faint)
             HStack(spacing: 12) {

@@ -281,7 +281,7 @@ final class EngineContractTests: XCTestCase {
         var game = dealt
         while !game.solved {
             for arrow in game.arrows {
-                let out = try await arrows.tap(arrow: arrow.id)
+                let out = try await arrows.tap(arrow: arrow.id, elapsed: 9)
                 XCTAssertEqual(out.slide.arrow, arrow.id)
                 XCTAssertEqual(out.game.arrows.contains(arrow), out.slide.hit != nil)
                 XCTAssertEqual(out.game.taps, game.taps + 1)
@@ -292,9 +292,13 @@ final class EngineContractTests: XCTestCase {
         XCTAssertEqual(catalog.levels.count, 5)
         XCTAssertEqual(catalog.levels[0].cleared, 1)
         XCTAssertEqual(catalog.levels[0].fewestMisses, game.misses)
+        XCTAssertEqual(game.elapsed, 9)
+        XCTAssertEqual(catalog.levels[0].bestSeconds, 9)
 
         let next = try await arrows.newGame(level: "architect")
-        _ = try await arrows.tap(arrow: next.arrows[0].id)
+        let saved = try await arrows.saveTime(elapsed: 2)
+        XCTAssertEqual(saved.elapsed, 2)
+        _ = try await arrows.tap(arrow: next.arrows[0].id, elapsed: 3)
         let again = try await arrows.restart()
         XCTAssertEqual(again, next)
     }

@@ -11,13 +11,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Arrows' screens' state: the front page, the cube in play, and the arrows
- * on the move. Several can be moving at once: a tap needn't wait for the
+ * Arrows' screens' state: the front page, the cube in play, its clock, and
+ * the arrows on the move. Several can be moving at once: a tap needn't wait for the
  * last arrow to finish.
  *
  * `pace` slows (or, at 0, skips) the slides.
  */
-class ArrowsStore(val service: ArrowsService, private val scope: CoroutineScope = appScope, private val pace: Double = 1.0) : GameStore() {
+class ArrowsStore(
+    val service: ArrowsService, private val scope: CoroutineScope = appScope, private val pace: Double = 1.0,
+    private val clock: () -> Double = ::now,
+) : GameStore() {
     var catalog by mutableStateOf<ArrowsCatalog?>(null)
         private set
     var game by mutableStateOf<ArrowsGame?>(null)
@@ -42,6 +45,10 @@ class ArrowsStore(val service: ArrowsService, private val scope: CoroutineScope 
     /** Taps the engine hasn't answered yet. */
     private val asking = HashSet<Int>()
 
+    /** Seconds played before `runningSince`. */
+    private var clockBase = 0.0
+    private var runningSince: Double? = null
+
     // MARK: Loading
 
     suspend fun load() {
@@ -49,7 +56,7 @@ class ArrowsStore(val service: ArrowsService, private val scope: CoroutineScope 
             catalog = service.catalog()
             val current = service.current()
             // A cleared cube's save is gone, but it may still be on screen.
-            if (game?.id != current?.id && (game?.solved != true || current != null)) deal(current)
+            if (game?.id != current?.id && (game?.solved != true || current != null)) deal(current, running = false)
         }
     }
 
@@ -60,18 +67,37 @@ class ArrowsStore(val service: ArrowsService, private val scope: CoroutineScope 
     val finished: Boolean get() = game?.solved == true && slides.isEmpty()
 
     suspend fun start(level: String): Boolean = whileBusy {
-        deal(service.newGame(level))
+        deal(service.newGame(level), running = true)
         true
     } ?: false
 
     suspend fun restart() {
-        if (inProgress != null) trying { deal(service.restart()) }
+        if (inProgress != null) trying { deal(service.restart(), running = true) }
     }
 
-    private fun deal(new: ArrowsGame?) {
+    private fun deal(new: ArrowsGame?, running: Boolean) {
         game = new
         slides = emptyList()
         asking.clear()
+        clockBase = new?.elapsed ?: 0.0
+        runningSince = if (running && new?.solved == false) clock() else null
+    }
+
+    // MARK: Clock
+
+    fun elapsed(): Double = clockBase + (runningSince?.let { clock() - it } ?: 0.0)
+
+    /** Starts the clock when the cube comes on screen. */
+    fun resumeClock() {
+        if (inProgress != null && runningSince == null) runningSince = clock()
+    }
+
+    /** Stops the clock (the cube left the screen) and saves the time. */
+    suspend fun pauseClock() {
+        if (runningSince == null) return
+        clockBase = elapsed()
+        runningSince = null
+        runCatching { service.saveTime(clockBase) }
     }
 
     // MARK: Play
@@ -85,13 +111,17 @@ class ArrowsStore(val service: ArrowsService, private val scope: CoroutineScope 
         if (slides.any { it.arrow.id == id } || !asking.add(id)) return
         try {
             trying {
-                val out = service.tap(id)
+                val out = service.tap(id, elapsed())
                 val game = game?.takeIf { it.id == out.game.id } ?: return@trying
                 // An answer can be overtaken by a later one, which includes it.
                 // The slide first: a cube isn't finished till its last arrow's gone.
                 slide(Slide(arrow, out.slide.clear, out.slide.hit, now()))
                 if (out.game.taps > game.taps) this.game = out.game
-                if (out.game.solved) catalog = runCatching { service.catalog() }.getOrNull()
+                if (out.game.solved) {
+                    clockBase = out.game.elapsed ?: 0.0
+                    runningSince = null
+                    catalog = runCatching { service.catalog() }.getOrNull()
+                }
             }
         } finally {
             asking.remove(id)

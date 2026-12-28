@@ -465,7 +465,8 @@ class HexesStoreTest {
 }
 
 class ArrowsStoreTest {
-    private suspend fun CoroutineScope.store(pace: Double = 0.0) = FakeArrowsService().let { fake -> ArrowsStore(fake, this, pace).also { it.load() } to fake }
+    private var time = 0.0
+    private suspend fun CoroutineScope.store(pace: Double = 0.0) = FakeArrowsService().let { fake -> ArrowsStore(fake, this, pace) { time }.also { it.load() } to fake }
 
     @Test fun `a blocked arrow stays and counts a miss`() = runBlocking {
         val (store, fake) = store(1.0)
@@ -500,6 +501,28 @@ class ArrowsStoreTest {
         assertFalse(store.finished)
         repeat(100) { if (!store.finished) delay(20) }
         assertTrue(store.finished)
+    }
+
+    @Test fun `the clock runs only on screen, and stops when it's cleared`() = runBlocking {
+        val (store, fake) = store()
+        time += 100
+        assertEquals("not on screen yet", 0.0, store.elapsed(), 0.0)
+        store.resumeClock()
+        time += 10
+        store.pauseClock()
+        assertEquals("saved", 10.0, fake.elapsed, 0.001)
+        time += 100
+        store.resumeClock()
+        time += 5
+        store.tap(1)
+        store.tap(0)
+        assertEquals(15.0, fake.elapsed, 0.001)
+        store.resumeClock()
+        time += 60
+        assertEquals("it's over", 15.0, store.elapsed(), 0.001)
+        store.start("doodler")
+        time += 3
+        assertEquals("a new one starts at once", 3.0, store.elapsed(), 0.001)
     }
 
     @Test fun `restart and errors`() = runBlocking {

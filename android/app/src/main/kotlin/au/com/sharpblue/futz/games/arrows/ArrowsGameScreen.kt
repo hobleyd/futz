@@ -24,7 +24,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import au.com.sharpblue.futz.core.*
+import kotlinx.coroutines.delay
 
 /** Playing a cube: turn it, tap the arrows off it, and jump to a side from the row below. */
 @Composable
@@ -32,6 +34,11 @@ fun ArrowsGameScreen(store: ArrowsStore, onBack: () -> Unit) {
     val still = LocalReduceMotion.current
     var motion by remember { mutableStateOf(CubeMotion.still(CubeFace.all[0].facing)) }
     var restarting by remember { mutableStateOf(false) }
+    // The clock runs while the cube's on screen.
+    LifecycleResumeEffect(store) {
+        store.resumeClock()
+        onPauseOrDispose { go { store.pauseClock() } }
+    }
     val game = store.game
     Feel(game?.arrows?.size, Buzz.Light) { old, new -> (new ?: 0) < (old ?: 0) }
     Feel(game?.misses, Buzz.Error) { old, new -> (new ?: 0) > (old ?: 0) }
@@ -59,7 +66,7 @@ fun ArrowsGameScreen(store: ArrowsStore, onBack: () -> Unit) {
             }
         }
     }
-    if (restarting) Confirm("Start this cube again?", "Restart", "Every arrow goes back, and the misses are forgotten.", { restarting = false }) { go { store.restart() } }
+    if (restarting) Confirm("Start this cube again?", "Restart", "Every arrow goes back, and the misses and time start again.", { restarting = false }) { go { store.restart() } }
 }
 
 @Composable
@@ -68,11 +75,23 @@ private fun Status(store: ArrowsStore, game: ArrowsGame) = Row(Modifier.padding(
     val swell by animateFloatAsState(if (missing) 1.15f else 1f, tween(150), label = "miss")
     val color = if (missing) DrawingOffice.redPencil else DrawingOffice.faint
     Lettering("${game.arrows.size} of ${game.total} left", 16)
+    if (game.elapsed != null) Clock(store)
     Row(Modifier.graphicsLayer { scaleX = swell; scaleY = swell; transformOrigin = TransformOrigin(1f, 0.5f) }
         .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
         Ic(Sym.close, 18, color)
         Lettering(count(game.misses, "miss", "misses"), 16, color)
     }
+}
+
+@Composable
+private fun Clock(store: ArrowsStore) {
+    val time by produceState(store.elapsed(), store.game) {
+        while (true) {
+            value = store.elapsed()
+            delay(1000 - (value * 1000).toLong() % 1000)
+        }
+    }
+    Lettering(formatDuration(time), 16, DrawingOffice.faint)
 }
 
 /** A side and the arrows left on it: tapped, the cube turns to it. */
@@ -92,7 +111,9 @@ private fun RowScope.Side(face: Int, left: Int, onClick: () -> Unit) {
 private fun Cleared(game: ArrowsGame, busy: Boolean, onDone: () -> Unit, onAnother: () -> Unit) =
     Column(Modifier.padding(28.dp).widthIn(max = 340.dp).fillMaxWidth().blueprintCard(highlighted = true).padding(6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
         Lettering("Cube cleared", 24, weight = FontWeight.Bold)
-        Txt(if (game.misses == 0) "${game.total} arrows, and not one miss." else "${game.total} arrows, ${count(game.misses, "miss", "misses")}.", 15, color = DrawingOffice.faint, align = TextAlign.Center)
+        val time = game.elapsed?.let { " in ${formatDuration(it)}" }.orEmpty()
+        val misses = if (game.misses == 0) "and not one miss" else count(game.misses, "miss", "misses")
+        Txt("${game.total} arrows$time, $misses.", 15, color = DrawingOffice.faint, align = TextAlign.Center)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TintedButton("Done", DrawingOffice.line, onClick = onDone)
             FilledButton("Another", DrawingOffice.highlighter, DrawingOffice.shade, enabled = !busy, onClick = onAnother)

@@ -51,6 +51,24 @@ final class ArrowsStoreTests: XCTestCase {
         XCTAssertTrue(store.finished)
     }
 
+    func testTheClockRunsOnlyOnScreenAndStopsWhenItsCleared() async throws {
+        let (store, fake) = await store()
+        XCTAssertEqual(store.elapsed(at: Date() + 60), 0, "not on screen yet")
+        store.resumeClock()
+        XCTAssertEqual(store.elapsed(at: Date() + 60), 60, accuracy: 1)
+        try await Task.sleep(for: .milliseconds(20))
+        await store.pauseClock()
+        XCTAssertGreaterThan(fake.elapsed, 0)
+        XCTAssertEqual(store.elapsed(at: Date() + 60), fake.elapsed, "saved, and stopped")
+
+        store.resumeClock()
+        await store.tap(1)
+        await store.tap(0)
+        XCTAssertEqual(store.elapsed(at: Date() + 60), fake.elapsed)
+        store.resumeClock()
+        XCTAssertEqual(store.elapsed(at: Date() + 60), fake.elapsed, "it's over")
+    }
+
     func testRestartAndErrors() async {
         let (store, _) = await store()
         await store.tap(0)

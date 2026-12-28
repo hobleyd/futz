@@ -531,6 +531,61 @@ fn a_cube_of_arrows_through_the_api() {
     assert_eq!(call(&core, "arrows.restart", json!({})), dealt);
 }
 
+/// Clears a cube of arrows in `seconds`, and returns the last tap's answer.
+fn clear_a_cube(core: &Core, seconds: f64) -> Value {
+    let mut game = call(core, "arrows.current", json!({}));
+    loop {
+        for arrow in game["arrows"].as_array().unwrap().clone() {
+            let args = json!({ "arrow": arrow["id"], "elapsed": seconds });
+            let answer: Value = serde_json::from_str(&crate::ffi::answer(Some(core), "arrows.tap", &args.to_string())).unwrap();
+            game = answer["ok"]["game"].clone();
+            if game["solved"] == true {
+                return answer;
+            }
+        }
+    }
+}
+
+#[test]
+fn a_cube_of_arrows_is_timed() {
+    let core = core();
+    let fastest = || call(&core, "arrows.catalog", json!({}))["levels"][0]["best_seconds"].clone();
+    let deal = || call(&core, "arrows.new", json!({ "level": "doodler" }));
+    assert_eq!(deal()["elapsed"], 0.0);
+    call(&core, "arrows.save_time", json!({ "elapsed": 12.5 }));
+    assert_eq!(call(&core, "arrows.current", json!({}))["elapsed"], 12.5);
+    assert_eq!(call(&core, "arrows.restart", json!({}))["elapsed"], 0.0);
+    assert!(fastest().is_null());
+    assert!(clear_a_cube(&core, 100.0).get("record").is_none(), "the first has nothing to beat");
+    assert_eq!(fastest(), 100.0);
+
+    // Its misses don't come into the time, but might be a best too: beating a
+    // time by half is as big as it gets, so it's the one announced.
+    deal();
+    let faster = clear_a_cube(&core, 40.0);
+    assert_eq!(faster["ok"]["game"]["elapsed"], 40.0);
+    assert_eq!(fastest(), 40.0);
+    assert_eq!(faster["record"]["size"], 1.0);
+    deal();
+    clear_a_cube(&core, 50.0);
+    assert_eq!(fastest(), 40.0, "slower");
+    assert_eq!(call(&core, "arrows.catalog", json!({}))["levels"][0]["cleared"], 3, "each counted once");
+
+    // A cube begun before they were timed can't set one, unless it's restarted.
+    deal();
+    let forget = || {
+        let mut saved: Value = serde_json::from_str(&core.db().load("arrows").unwrap().unwrap()).unwrap();
+        saved.as_object_mut().unwrap().remove("elapsed");
+        core.db().save("arrows", &saved.to_string()).unwrap();
+    };
+    forget();
+    assert!(clear_a_cube(&core, 1.0)["ok"]["game"]["elapsed"].is_null());
+    assert_eq!(fastest(), 40.0);
+    deal();
+    forget();
+    assert_eq!(call(&core, "arrows.restart", json!({}))["elapsed"], 0.0);
+}
+
 /// Plays a Mad Lab rack by its hints, after `wasted` hints it doesn't need.
 fn solve_a_rack(core: &Core, wasted: usize) -> Value {
     call(core, "lab.new", json!({ "level": "apprentice", "seed": 5 }));

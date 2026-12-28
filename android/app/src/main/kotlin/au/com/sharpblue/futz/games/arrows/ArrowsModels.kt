@@ -21,6 +21,7 @@ data class ArrowsCatalog(val levels: List<Entry>, val inProgress: Boolean) {
         /** Cleared without a miss. */
         val clean: Int,
         val fewestMisses: Int? = null,
+        val bestSeconds: Double? = null,
     )
 }
 
@@ -57,6 +58,8 @@ data class ArrowsGame(
     /** Taps on an arrow that hit another. */
     val misses: Int,
     val solved: Boolean,
+    /** Seconds played; null for a cube begun before they were timed. */
+    val elapsed: Double? = null,
 ) {
     /** Taps so far: each either clears an arrow or misses. */
     val taps: Int get() = total - arrows.size + misses
@@ -82,7 +85,9 @@ interface ArrowsService {
     suspend fun catalog(): ArrowsCatalog
     suspend fun current(): ArrowsGame?
     suspend fun newGame(level: String): ArrowsGame
-    suspend fun tap(arrow: Int): ArrowsTapResult
+    /** `elapsed` is the seconds played so far. */
+    suspend fun tap(arrow: Int, elapsed: Double): ArrowsTapResult
+    suspend fun saveTime(elapsed: Double): ArrowsGame
     suspend fun restart(): ArrowsGame
 }
 
@@ -91,6 +96,7 @@ class EngineArrowsService(private val engine: EngineCalling) : ArrowsService {
     override suspend fun catalog(): ArrowsCatalog = engine.ask("arrows.catalog")
     override suspend fun current(): ArrowsGame? = engine.ask("arrows.current")
     override suspend fun newGame(level: String): ArrowsGame = engine.ask("arrows.new", "level" to level)
-    override suspend fun tap(arrow: Int): ArrowsTapResult = engine.ask("arrows.tap", "arrow" to arrow)
+    override suspend fun tap(arrow: Int, elapsed: Double): ArrowsTapResult = engine.ask("arrows.tap", "arrow" to arrow, "elapsed" to elapsed)
+    override suspend fun saveTime(elapsed: Double): ArrowsGame = engine.ask("arrows.save_time", "elapsed" to elapsed)
     override suspend fun restart(): ArrowsGame = engine.ask("arrows.restart")
 }

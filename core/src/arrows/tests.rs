@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 fn game(arrows: &[&[Cell]]) -> Game {
     let arrows = arrows.iter().map(|cells| Arrow { cells: cells.to_vec(), gone: false }).collect();
-    Game { id: "a".into(), level: Level::Doodler, arrows, misses: 0 }
+    Game { id: "a".into(), level: Level::Doodler, arrows, misses: 0, elapsed: Some(0.0) }
 }
 
 #[test]
@@ -79,6 +79,7 @@ fn a_cube_saved_before_arrows_bent_still_opens() {
     let old = r#"{"id":"a","level":"doodler","arrows":[{"face":2,"cells":[[1,1],[1,0]],"gone":true}],"misses":3}"#;
     let g: Game = serde_json::from_str(old).unwrap();
     assert_eq!((g.arrows[0].cells.clone(), g.arrows[0].gone, g.misses), (vec![(2, 1, 1), (2, 1, 0)], true, 3));
+    assert_eq!(g.elapsed, None, "nobody timed it");
     let again: Game = serde_json::from_str(&serde_json::to_string(&g).unwrap()).unwrap();
     assert_eq!(again.arrows[0].cells, g.arrows[0].cells);
 }

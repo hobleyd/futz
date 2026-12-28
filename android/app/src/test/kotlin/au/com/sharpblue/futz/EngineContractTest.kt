@@ -238,7 +238,7 @@ class EngineContractTest {
         assertTrue(bends > 0)
         var game = dealt
         while (!game.solved) for (arrow in game.arrows) {
-            val out = arrows.tap(arrow.id)
+            val out = arrows.tap(arrow.id, 9.0)
             assertEquals(out.slide.hit != null, arrow in out.game.arrows)
             assertEquals(game.taps + 1, out.game.taps)
             game = out.game
@@ -247,8 +247,11 @@ class EngineContractTest {
         assertEquals(5, catalog.levels.size)
         assertEquals(1, catalog.levels[0].cleared)
         assertEquals(game.misses, catalog.levels[0].fewestMisses)
+        assertEquals(9.0, game.elapsed)
+        assertEquals(9.0, catalog.levels[0].bestSeconds)
         val next = arrows.newGame("architect")
-        arrows.tap(next.arrows[0].id)
+        assertEquals(2.0, arrows.saveTime(2.0).elapsed)
+        arrows.tap(next.arrows[0].id, 3.0)
         assertEquals(next, arrows.restart())
     }
 

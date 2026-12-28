@@ -17,6 +17,7 @@ struct ArrowsCatalog: Codable, Equatable, Sendable {
         /// Cleared without a miss.
         let clean: Int
         let fewestMisses: Int?
+        let bestSeconds: Double?
         var id: String { level.id }
     }
     let levels: [Entry]
@@ -57,6 +58,8 @@ struct ArrowsGame: Codable, Equatable, Sendable {
     let total: Int
     /// Taps on an arrow that hit another.
     let misses: Int
+    /// Seconds played; nil for a cube begun before they were timed.
+    let elapsed: Double?
     let solved: Bool
 
     /// Taps so far: each either clears an arrow or misses.

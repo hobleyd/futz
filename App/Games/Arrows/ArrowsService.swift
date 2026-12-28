@@ -6,7 +6,9 @@ protocol ArrowsService: Sendable {
     func catalog() async throws -> ArrowsCatalog
     func current() async throws -> ArrowsGame?
     func newGame(level: String) async throws -> ArrowsGame
-    func tap(arrow: Int) async throws -> ArrowsTapResult
+    /// `elapsed` is the seconds played so far.
+    func tap(arrow: Int, elapsed: Double) async throws -> ArrowsTapResult
+    func saveTime(elapsed: Double) async throws -> ArrowsGame
     func restart() async throws -> ArrowsGame
 }
 
@@ -27,8 +29,12 @@ struct EngineArrowsService: ArrowsService {
         try await engine.call("arrows.new", ["level": level], as: ArrowsGame.self)
     }
 
-    func tap(arrow: Int) async throws -> ArrowsTapResult {
-        try await engine.call("arrows.tap", ["arrow": arrow], as: ArrowsTapResult.self)
+    func tap(arrow: Int, elapsed: Double) async throws -> ArrowsTapResult {
+        try await engine.call("arrows.tap", ["arrow": arrow, "elapsed": elapsed], as: ArrowsTapResult.self)
+    }
+
+    func saveTime(elapsed: Double) async throws -> ArrowsGame {
+        try await engine.call("arrows.save_time", ["elapsed": elapsed], as: ArrowsGame.self)
     }
 
     func restart() async throws -> ArrowsGame {

@@ -96,13 +96,21 @@ class FakeArrowsService : ArrowsService {
     private var left = ARROWS
     private var misses = 0
     val taps = mutableListOf<Int>()
+    var elapsed = 0.0
+        private set
 
-    private fun view() = ArrowsGame("cube1", LEVEL, left, 2, misses, left.isEmpty())
+    private fun view() = ArrowsGame("cube1", LEVEL, left, 2, misses, left.isEmpty(), elapsed)
 
     override suspend fun catalog() = ArrowsCatalog(listOf(ArrowsCatalog.Entry(LEVEL, if (left.isEmpty()) 1 else 0, 0)), left.isNotEmpty())
     override suspend fun current() = if (left.isEmpty()) null else view()
     override suspend fun newGame(level: String) = if (level == "nope") throw EngineError(null, "no level called nope") else restart()
-    override suspend fun tap(arrow: Int): ArrowsTapResult {
+    override suspend fun saveTime(elapsed: Double): ArrowsGame {
+        this.elapsed = elapsed
+        return view()
+    }
+
+    override suspend fun tap(arrow: Int, elapsed: Double): ArrowsTapResult {
+        this.elapsed = elapsed
         taps += arrow
         val hit = if (arrow == 0 && left.any { it.id == 1 }) 1 else null
         if (hit == null) left = left.filter { it.id != arrow } else misses += 1
@@ -112,6 +120,7 @@ class FakeArrowsService : ArrowsService {
     override suspend fun restart(): ArrowsGame {
         left = ARROWS
         misses = 0
+        elapsed = 0.0
         return view()
     }
 

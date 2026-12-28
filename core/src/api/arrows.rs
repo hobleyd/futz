@@ -5,13 +5,18 @@
 //! - `arrows.new {level}`: deals a cube
 //! - `arrows.tap {arrow}`: `{slide, game}`: `slide.hit` is the arrow in the
 //!   way, or null if it got to the edge
-//! - `arrows.restart`: the game
+//! - `arrows.restart`: the game, with its misses and time back to none
+//! - `arrows.save_time`: the game
+//!
+//! `arrows.tap` and `arrows.save_time` take an optional `elapsed` (seconds
+//! played), which is saved with the cube.
 //!
 //! A cleared cube is recorded and its save cleared. Its result keeps the
 //! misses in both `seconds` (lower is better, like a time) and `hints` (so
-//! the cubes cleared `clean` are those without a miss).
+//! the cubes cleared `clean` are those without a miss). Its time is recorded
+//! too, under `<level>.time`, unless it was begun before cubes were timed.
 
-use super::{arg, Core};
+use super::{arg, opt, Core};
 use crate::arrows::game::Game;
 use crate::arrows::Level;
 use crate::error::{Error, Result};
@@ -27,12 +32,17 @@ pub fn handle(core: &Core, method: &str, args: &Value) -> Option<Result<Value>> 
         "current" => core.load_arrows().map(|g| g.map_or(Value::Null, |g| json!(g.view()))),
         "new" => new_game(core, args),
         "tap" => tap(core, args),
-        "restart" => core.with_arrows(|g| {
+        "restart" => core.with_arrows(&json!({}), |g| {
             g.restart();
             Ok(())
         }).map(|(_, g)| json!(g.view())),
+        "save_time" => core.with_arrows(args, |_| Ok(())).map(|(_, g)| json!(g.view())),
         _ => Err(Error::new(format!("unknown method arrows.{method}"))),
     })
+}
+
+fn time_category(level: Level) -> String {
+    format!("{}.time", level.id())
 }
 
 impl Core {
@@ -43,15 +53,22 @@ impl Core {
         }
     }
 
-    /// Runs `f` on the cube in progress and returns it, saved; or, once it's
-    /// cleared, recorded.
-    fn with_arrows<T>(&self, f: impl FnOnce(&mut Game) -> Result<T>) -> Result<(T, Game)> {
+    /// Runs `f` on the cube in progress, played for `elapsed`, and returns it,
+    /// saved; or, once it's cleared, recorded.
+    fn with_arrows<T>(&self, args: &Value, f: impl FnOnce(&mut Game) -> Result<T>) -> Result<(T, Game)> {
         let _turn = self.play.lock().unwrap_or_else(|e| e.into_inner());
         let mut game = self.load_arrows()?.ok_or_else(|| Error::new("There's no cube in progress."))?;
+        if let (Some(time), Some(elapsed)) = (game.elapsed.as_mut(), opt::<f64>(args, "elapsed")) {
+            *time = elapsed.max(0.0);
+        }
         let out = f(&mut game)?;
         let db = self.db();
         if game.solved() {
             self.finish(&db, GAME, &game.puzzle(), game.level.id(), Measure::Misses, game.misses as f64, game.misses)?;
+            // A caller that never gave the time has none to record.
+            if let Some(time) = game.elapsed.filter(|t| *t > 0.0) {
+                self.finish(&db, GAME, &game.puzzle(), &time_category(game.level), Measure::Time, time, game.misses)?;
+            }
             db.clear(GAME)?;
         } else {
             db.save(GAME, &serde_json::to_string(&game)?)?;
@@ -65,11 +82,13 @@ fn catalog(core: &Core) -> Result<Value> {
     let mut levels = Vec::new();
     for level in Level::ALL {
         let stats = db.stats(GAME, level.id())?;
+        let timed = db.stats(GAME, &time_category(level))?;
         levels.push(json!({
             "level": level.info(),
             "cleared": stats.solved,
             "clean": stats.clean,
             "fewest_misses": stats.best_seconds.map(|m| m as u32),
+            "best_seconds": timed.best_seconds,
         }));
     }
     let in_progress = db.load(GAME)?.is_some();
@@ -89,6 +108,6 @@ fn new_game(core: &Core, args: &Value) -> Result<Value> {
 
 fn tap(core: &Core, args: &Value) -> Result<Value> {
     let arrow: usize = arg(args, "arrow")?;
-    let (slide, game) = core.with_arrows(|g| g.tap(arrow))?;
+    let (slide, game) = core.with_arrows(args, |g| g.tap(arrow))?;
     Ok(json!({ "slide": slide, "game": game.view() }))
 }

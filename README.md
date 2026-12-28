@@ -4,7 +4,7 @@ An iPhone, iPad and Android app of the time-wasting games I like to play, done b
 
 **Beat your own best and there are fireworks**: a high score (Anagrams, Toy Blocks, Hexes), the
 furthest level (Bus Stop), the fewest moves (Mad Lab, Hexes) or misses (Arrows), or the fastest
-time (Sudoku). The more you beat it by, or the longer it had stood, the bigger the display: half
+time (Sudoku, Arrows). The more you beat it by, or the longer it had stood, the bigger the display: half
 as good again, or three months, gets the lot. Your first result has nothing to beat, and matches
 don't count. With Reduce Motion on (or Android's animations off) it's just the announcement.
 
@@ -178,8 +178,9 @@ don't count. With Reduce Motion on (or Android's animations off) it's just the a
   long). Under a third of them can go at first.
 - **You can't get stuck.** Every cube is dealt so it can be cleared, and an arrow going only ever
   makes space, so there's always one that can go.
-- Each level counts the cubes you've cleared, how many without a miss, and your fewest misses. It
-  isn't in Head to Head.
+- **It's timed**, while the cube's on screen. A miss costs no more than the time it takes.
+- Each level counts the cubes you've cleared and how many without a miss, with your fewest misses
+  and your fastest time. It isn't in Head to Head.
 
 ## Head to Head
 

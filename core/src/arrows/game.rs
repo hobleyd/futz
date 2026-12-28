@@ -43,6 +43,10 @@ pub struct Game {
     pub arrows: Vec<Arrow>,
     /// Taps on an arrow that hit another.
     pub misses: u32,
+    /// Seconds played. None for a cube saved before there was a clock: part of it
+    /// went untimed, so it can't set a best.
+    #[serde(default)]
+    pub elapsed: Option<f64>,
 }
 
 /// What a tap did.
@@ -75,6 +79,7 @@ pub struct GameView {
     /// How many there were.
     pub total: usize,
     pub misses: u32,
+    pub elapsed: Option<f64>,
     pub solved: bool,
 }
 
@@ -84,7 +89,7 @@ impl Game {
         // They're laid in an order that gives the answer away.
         rng.shuffle(&mut arrows);
         let arrows = arrows.into_iter().map(|cells| Arrow { cells, gone: false }).collect();
-        Game { id, level, arrows, misses: 0 }
+        Game { id, level, arrows, misses: 0, elapsed: Some(0.0) }
     }
 
     /// The cube as dealt, as text (what the results keep). Rows and columns are
@@ -122,6 +127,7 @@ impl Game {
     pub fn restart(&mut self) {
         self.arrows.iter_mut().for_each(|a| a.gone = false);
         self.misses = 0;
+        self.elapsed = Some(0.0);
     }
 
     pub fn view(&self) -> GameView {
@@ -134,6 +140,7 @@ impl Game {
             arrows: left.map(|(id, a)| ArrowView { id, cells: a.cells.clone(), heading: cube::heading(&a.cells, self.level.size()), ink: inks[id] }).collect(),
             total: self.arrows.len(),
             misses: self.misses,
+            elapsed: self.elapsed,
             solved: self.solved(),
         }
     }

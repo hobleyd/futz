@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// Arrows' screens' state: the front page, the cube in play, and the arrows
-/// on the move. Several can be moving at once: a tap needn't wait for the
+/// Arrows' screens' state: the front page, the cube in play, its clock, and
+/// the arrows on the move. Several can be moving at once: a tap needn't wait for the
 /// last arrow to finish.
 @MainActor
 @Observable
@@ -35,6 +35,9 @@ final class ArrowsStore {
 
     /// Taps the engine hasn't answered yet.
     private var asking: Set<Int> = []
+    /// Seconds played before `runningSince`.
+    private var clockBase: Double = 0
+    private var runningSince: Date?
     /// Slows (or, at 0, skips) the slides.
     private let pace: Double
 
@@ -50,7 +53,7 @@ final class ArrowsStore {
             catalog = try await service.catalog()
             let current = try await service.current()
             // A cleared cube's save is gone, but it may still be on screen.
-            if game?.id != current?.id, game?.solved != true || current != nil { setGame(current) }
+            if game?.id != current?.id, game?.solved != true || current != nil { setGame(current, running: false) }
         } catch {
             self.error = error.localizedDescription
         }
@@ -70,7 +73,7 @@ final class ArrowsStore {
         busy = true
         defer { busy = false }
         do {
-            setGame(try await service.newGame(level: level))
+            setGame(try await service.newGame(level: level), running: true)
             return true
         } catch {
             self.error = error.localizedDescription
@@ -81,16 +84,38 @@ final class ArrowsStore {
     func restart() async {
         guard inProgress != nil else { return }
         do {
-            setGame(try await service.restart())
+            setGame(try await service.restart(), running: true)
         } catch {
             self.error = error.localizedDescription
         }
     }
 
-    private func setGame(_ new: ArrowsGame?) {
+    private func setGame(_ new: ArrowsGame?, running: Bool) {
         game = new
         slides = []
         asking = []
+        clockBase = new?.elapsed ?? 0
+        runningSince = running && new?.solved == false ? Date() : nil
+    }
+
+    // MARK: Clock
+
+    func elapsed(at now: Date = Date()) -> Double {
+        clockBase + (runningSince.map { max(0, now.timeIntervalSince($0)) } ?? 0)
+    }
+
+    /// Starts the clock when the cube comes on screen.
+    func resumeClock() {
+        guard inProgress != nil, runningSince == nil else { return }
+        runningSince = Date()
+    }
+
+    /// Stops the clock (the cube left the screen) and saves the time.
+    func pauseClock() async {
+        guard runningSince != nil else { return }
+        clockBase = elapsed()
+        runningSince = nil
+        _ = try? await service.saveTime(elapsed: clockBase)
     }
 
     // MARK: Play
@@ -103,12 +128,16 @@ final class ArrowsStore {
         asking.insert(id)
         defer { asking.remove(id) }
         do {
-            let out = try await service.tap(arrow: id)
+            let out = try await service.tap(arrow: id, elapsed: elapsed())
             guard let game, game.id == out.game.id else { return }
             // An answer can be overtaken by a later one, which includes it.
             if out.game.taps > game.taps { self.game = out.game }
             slide(Slide(arrow: arrow, clear: out.slide.clear, hit: out.slide.hit, start: Date()))
-            if out.game.solved { catalog = try? await service.catalog() }
+            if out.game.solved {
+                clockBase = out.game.elapsed ?? 0
+                runningSince = nil
+                catalog = try? await service.catalog()
+            }
         } catch {
             self.error = error.localizedDescription
         }

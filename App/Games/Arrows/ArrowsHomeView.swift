@@ -122,6 +122,7 @@ private struct LevelRow: View {
         } else if let fewest = entry.fewestMisses {
             parts.append("fewest misses \(fewest)")
         }
+        if let best = entry.bestSeconds { parts.append("fastest \(formatDuration(best))") }
         return parts.joined(separator: " · ")
     }
 }
