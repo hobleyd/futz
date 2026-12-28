@@ -18,11 +18,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import au.com.sharpblue.futz.core.*
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.max
 
 /**
  * Bus Stop's look: a wet-weather high street. Paving, asphalt with painted
@@ -115,18 +118,26 @@ fun DrawScope.busFigure(c: Offset, colour: Int, aboard: Float, seats: Int, headi
 /**
  * Someone in the queue, dressed head to toe in one colour, with its symbol on
  * their chest: 26 by 42 dp, from `o`. Their hair and skin come from `id`, so
- * they stay the same.
+ * they stay the same. `swing` is for mid-step: which foot's up, and how far,
+ * -1 to 1. Both are down at 0.
  */
-fun DrawScope.personFigure(id: Int, colour: Int, o: Offset = Offset.Zero) {
+fun DrawScope.personFigure(id: Int, colour: Int, o: Offset = Offset.Zero, swing: Float = 0f) {
     val livery = Livery.of(colour)
-    val mix = id * 7 + 3
-    val hatted = mix % 4 == 0
     val dark = livery.color.mix(Color.Black, 0.28f)
     val x = o.x + PersonSize.WIDTH / 2
     oval(Color.Black.a(0.16f), Offset(x, o.y + 40.5f), Size(22f, 5f))
     // Trousers
-    for (side in listOf(-4, 4)) capsule(dark, Offset(x + side, o.y + 33.5f), Size(6f, 15f))
-    // Coat
+    for (side in listOf(-1, 1)) capsule(dark, Offset(x + side * 4, o.y + 33.5f - 4 * max(0f, -side * swing)), Size(6f, 15f))
+    // Up on each step, and leaning over the foot that's down.
+    translate(0f, -1.5f * abs(swing)) {
+        rotate(3 * swing, Offset(x, o.y + PersonSize.HEIGHT)) { personTop(id, livery, dark, x, o) }
+    }
+}
+
+/** From the coat up, around `x`. */
+private fun DrawScope.personTop(id: Int, livery: Livery, dark: Color, x: Float, o: Offset) {
+    val mix = id * 7 + 3
+    val hatted = mix % 4 == 0
     val coat = uneven(x - 11, o.y + 13, Size(22f, 19f), 9f, 9f, 4f, 4f)
     drawPath(coat, livery.color)
     drawPath(coat, dark, style = Stroke(0.8f))

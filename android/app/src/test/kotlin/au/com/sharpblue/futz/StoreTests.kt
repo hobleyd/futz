@@ -1,5 +1,6 @@
 package au.com.sharpblue.futz
 
+import au.com.sharpblue.futz.core.now
 import au.com.sharpblue.futz.games.anagram.*
 import au.com.sharpblue.futz.games.arrows.ArrowsStore
 import au.com.sharpblue.futz.games.bus.*
@@ -572,6 +573,15 @@ class BusStoreTest {
         assertEquals("nobody's boarded yet", 0, store.scene?.carried)
         store.settled()
         assertEquals(listOf(BusScene.Bus.Place.Gone, BusScene.Bus.Place.Stop(1)), store.places)
+    }
+
+    @Test fun `a bus waits for its last passenger`() = runBlocking {
+        val (store) = store(twoBuses(1), 1.0, 2)
+        store.send(0)
+        while (store.scene!!.carried < 4) delay(5)
+        val on = now()
+        while (store.scene!!.busesLeft == 2) delay(5)
+        assertTrue("left ${now() - on} s after", now() - on > WalkTiming.BOARD - 0.05)
     }
 
     @Test fun `a bus sent to a stop still busy on screen waits for it`() = runBlocking {

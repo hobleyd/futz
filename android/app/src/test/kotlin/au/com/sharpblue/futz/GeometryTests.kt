@@ -141,6 +141,49 @@ class BusDrivingTest {
     }
 }
 
+class BusWalkingTest {
+    @Test fun `moving up a place starts and ends at rest`() {
+        val walk = QueueWalk(3.0, 2.0, 0.0)
+        assertEquals(3.0, walk.place(0.0), 0.0001)
+        assertEquals(0.0, walk.speed(0.0), 0.0001)
+        assertEquals(2.0, walk.place(walk.duration), 0.01)
+        assertEquals(0.0, walk.speed(walk.duration), 0.05)
+    }
+
+    /**
+     * The queue moving up every 150 ms, as when people are boarding: they keep
+     * walking forwards, without a jump or a stop, and never go too far.
+     */
+    @Test fun `a queue on the move keeps walking`() {
+        var walk = QueueWalk(10.0, 9.0, 0.0)
+        var last = 10.0
+        for (move in 0 until 8) {
+            for (frame in 0 until 15) {
+                val now = move * 0.15 + frame * 0.01
+                val place = walk.place(now)
+                assertTrue("backwards", place <= last + 0.0001)
+                assertTrue("jumped", last - place < 0.12)
+                assertTrue("overshot", place >= walk.to - 0.0001)
+                if (move > 0) assertTrue("stopped", walk.speed(now) < -1)
+                last = place
+            }
+            val now = (move + 1) * 0.15
+            walk = QueueWalk(walk.place(now), walk.to - 1, now, walk.speed(now))
+        }
+    }
+
+    @Test fun `boarding goes from the queue to the bus`() {
+        val walk = BoardingWalk(0.0, 0.0)
+        val (o, end) = Offset(170f, 150f) to Offset(330f, 220f)
+        assertEquals(o, BoardingWalk.point(walk.progress(0.0), o, end))
+        val there = BoardingWalk.point(walk.progress(WalkTiming.BOARD), o, end)
+        assertEquals(end.x, there.x, 0.01f)
+        assertEquals(end.y, there.y, 0.01f)
+        val progress = (0..50).map { walk.progress(WalkTiming.BOARD * it / 50) }
+        for ((a, b) in progress.zipWithNext()) assertTrue(b > a)
+    }
+}
+
 class PuzzleScannerTest {
     private fun glyph(c: Char, row: Int, col: Int, dx: Float = 0.5f, height: Float = 0.06f) = PuzzleScanner.Glyph(c, (col + dx) / 9, (row + 0.5f) / 9, height)
 

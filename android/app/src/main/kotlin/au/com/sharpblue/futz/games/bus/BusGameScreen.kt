@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -38,9 +39,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import au.com.sharpblue.futz.core.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /** Where everything goes, for the space there is, in dp. */
 private class StreetPlan(val width: Float, val height: Float, scene: BusScene) {
@@ -77,6 +82,13 @@ private class StreetPlan(val width: Float, val height: Float, scene: BusScene) {
         val step = if (row % 2 == 0) along else PER_ROW - 1 - along
         val out = 12 + min(46f, (street / 2 - 22) / PER_ROW) * (step + 0.5f)
         return Offset(width / 2 + if (queue == 0) -out else out, road.top - 6 - personRow * (row + 0.5f))
+    }
+
+    /** Partway between two places, for someone moving up. */
+    fun person(queue: Int, along: Double): Offset {
+        val place = max(0.0, along)
+        val ahead = place.toInt()
+        return lerp(person(queue, ahead), person(queue, ahead + 1), (place - ahead).toFloat())
     }
 
     fun stop(s: Int) = Offset(across(s, stops), roads.bayY)
@@ -239,7 +251,7 @@ private fun QueueMarks(scene: BusScene, plan: StreetPlan, queue: Int) {
     val front = plan.person(queue, 0)
     val far = plan.person(queue, StreetPlan.PER_ROW - 1)
     val start = min(front.x, far.x) - 20
-    Canvas(Modifier.offset(start.dp, 0.dp).size((kotlin.math.abs(front.x - far.x) + 40).dp, plan.road.top.dp).semantics {
+    Canvas(Modifier.offset(start.dp, 0.dp).size((abs(front.x - far.x) + 40).dp, plan.road.top.dp).semantics {
         contentDescription = "${if (queue == 0) "Left" else "Right"} queue, ${waiting.size} waiting" +
             if (waiting.isEmpty()) "" else ". From the front: ${waiting.take(8).joinToString { Livery.of(it).name }}"
     }) {
@@ -254,22 +266,98 @@ private fun QueueMarks(scene: BusScene, plan: StreetPlan, queue: Int) {
     }
 }
 
+/** Walks someone from their place in the queue to wherever the scene next puts them. */
+private class Walker(private var goal: BusScene.Person.Place) {
+    sealed interface Doing {
+        data class Standing(val place: Double) : Doing
+        class MovingUp(val walk: QueueWalk) : Doing
+        class Boarding(val walk: BoardingWalk) : Doing
+        data object Aboard : Doing
+    }
+
+    /** `swing` is which foot's up, and how far: -1 to 1. */
+    class Look(val point: Offset, val swing: Double = 0.0, val scale: Float = 1f, val alpha: Float = 1f)
+
+    var doing by mutableStateOf(rest(goal))
+        private set
+    val walking: Boolean get() = doing is Doing.MovingUp || doing is Doing.Boarding
+
+    /** Standing where they're to be. Those out of sight all wait at the last place shown. */
+    private fun rest(place: BusScene.Person.Place): Doing = when (place) {
+        is BusScene.Person.Place.Queue -> Doing.Standing(min(place.position, StreetPlan.SHOWN - 1).toDouble())
+        is BusScene.Person.Place.Aboard -> Doing.Aboard
+    }
+
+    fun look(now: Double, queue: Int, plan: StreetPlan): Look = when (val doing = doing) {
+        is Doing.Standing -> Look(plan.person(queue, doing.place))
+        is Doing.MovingUp -> {
+            // A step a place, so both feet are down on arriving.
+            val place = doing.walk.place(now)
+            Look(plan.person(queue, place), sin(PI * place))
+        }
+        is Doing.Boarding -> {
+            val from = plan.person(queue, doing.walk.from)
+            val end = (goal as? BusScene.Person.Place.Aboard)?.let { plan.stop(it.stop) } ?: from
+            val done = doing.walk.progress(now)
+            val steps = max(2, ((end - from).getDistance() / 36).roundToInt())
+            val on = max(0.0, (done - 0.8) / 0.2).toFloat()
+            Look(BoardingWalk.point(done, from, end), sin(PI * steps * done), 1 - 0.2f * on, 1 - on)
+        }
+        Doing.Aboard -> Look(plan.person(queue, 0), alpha = 0f)
+    }
+
+    fun go(to: BusScene.Person.Place, reduceMotion: Boolean) {
+        if (goal == to) return
+        goal = to
+        val time = now()
+        val (at, speed) = when (val doing = doing) {
+            is Doing.Standing -> doing.place to 0.0
+            is Doing.MovingUp -> doing.walk.place(time) to doing.walk.speed(time)
+            else -> 0.0 to 0.0
+        }
+        val end = rest(to)
+        doing = when {
+            reduceMotion -> end
+            end !is Doing.Standing -> Doing.Boarding(BoardingWalk(at, time))
+            abs(end.place - at) > 0.001 -> Doing.MovingUp(QueueWalk(at, end.place, time, speed))
+            else -> end
+        }
+    }
+
+    suspend fun finish(done: Doing) {
+        val end = when (done) {
+            is Doing.MovingUp -> done.walk.start + done.walk.duration
+            is Doing.Boarding -> done.walk.start + WalkTiming.BOARD
+            else -> return
+        }
+        delay(((end - now() + 0.05) * 1000).toLong())
+        // The end of an old walk doesn't stop a newer one.
+        if (doing === done) doing = rest(goal)
+    }
+}
+
 @Composable
 private fun Person(person: BusScene.Person, plan: StreetPlan) {
-    val (to, shown) = when (val place = person.place) {
-        is BusScene.Person.Place.Queue -> plan.person(person.queue, place.position) to (place.position < StreetPlan.SHOWN)
-        is BusScene.Person.Place.Aboard -> plan.stop(place.stop) to false
+    val still = LocalReduceMotion.current
+    val walker = remember { Walker(person.place) }
+    walker.go(person.place, still)
+    val doing = walker.doing
+    LaunchedEffect(doing) { walker.finish(doing) }
+    val time = frameClock(walker.walking)
+    val queued = person.place as? BusScene.Person.Place.Queue
+    val shown by animateFloatAsState(if (queued == null || queued.position < StreetPlan.SHOWN) 1f else 0f, tween(if (still) 0 else 380, easing = EaseInOut), label = "shown")
+    // Past the others queueing, but in under the roof of the bus.
+    Canvas(Modifier.zIndex(if (queued == null) 0.5f else 0f).size(PersonSize.WIDTH.dp, PersonSize.HEIGHT.dp).graphicsLayer {
+        val look = walker.look(time.value, person.queue, plan)
+        translationX = (look.point.x - PersonSize.WIDTH / 2) * density
+        translationY = (look.point.y - PersonSize.HEIGHT / 2) * density
+        scaleX = plan.personScale * look.scale
+        scaleY = plan.personScale * look.scale
+        alpha = shown * look.alpha
+    }) {
+        val swing = walker.look(time.value, person.queue, plan).swing.toFloat()
+        inDp { personFigure(person.id, person.colour, swing = swing) }
     }
-    val walk = if (LocalReduceMotion.current) 0 else 380
-    val at by animateOffsetAsState(to, tween(walk, easing = EaseInOut), label = "walk")
-    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(walk, easing = EaseInOut), label = "shown")
-    Canvas(Modifier.zIndex(2f).size(PersonSize.WIDTH.dp, PersonSize.HEIGHT.dp).graphicsLayer {
-        translationX = (at.x - PersonSize.WIDTH / 2) * density
-        translationY = (at.y - PersonSize.HEIGHT / 2) * density
-        scaleX = plan.personScale
-        scaleY = plan.personScale
-        this.alpha = alpha
-    }) { inDp { personFigure(person.id, person.colour) } }
 }
 
 /** Where a bus is meant to be: its place in the scene, how many are ahead of it, and where that is on screen. */
@@ -339,7 +427,15 @@ private fun Bus(bus: BusScene.Bus, scene: BusScene, plan: StreetPlan, refused: B
     if (gone && drive == null) return
 
     val time = frameClock(drive != null)
-    val aboard by animateFloatAsState(bus.aboard.toFloat(), tween(200), label = "aboard")
+    // A seat's taken as whoever's boarding gets there. Each has its own wait:
+    // one animation with a delay would start again with every boarding.
+    val boarded by rememberUpdatedState(bus.aboard)
+    val wait by rememberUpdatedState(if (LocalReduceMotion.current) 0L else ((WalkTiming.BOARD - 0.1) * 1000).toLong())
+    var seated by remember { mutableIntStateOf(bus.aboard) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { boarded }.collect { launch { delay(wait); seated = it } }
+    }
+    val aboard by animateFloatAsState(seated.toFloat(), tween(200), label = "aboard")
     val blocked by animateFloatAsState(if ((depth ?: 0) > 0) 1f else 0f, tween(300), label = "blocked")
     val shake = remember { Animatable(0f) }
     LaunchedEffect(refused) {
@@ -369,7 +465,7 @@ private fun Bus(bus: BusScene.Bus, scene: BusScene, plan: StreetPlan, refused: B
             val middle = Offset(w / 2, h / 2)
             // Its shadow falls the same way whichever way it's turned.
             val turn = -heading
-            val fall = Offset(2 * kotlin.math.cos(turn) - 5 * kotlin.math.sin(turn), 2 * kotlin.math.sin(turn) + 5 * kotlin.math.cos(turn))
+            val fall = Offset(2 * kotlin.math.cos(turn) - 5 * sin(turn), 2 * sin(turn) + 5 * kotlin.math.cos(turn))
             drawRoundRect(Color.Black.a(0.28f), middle + fall - Offset(BusSize.LENGTH / 2, BusSize.WIDTH / 2), Size(BusSize.LENGTH, BusSize.WIDTH), CornerRadius(10f))
             busFigure(middle, bus.colour, aboard, scene.seats, heading, drive?.braking(now) == true, drive?.indicating(now) == true, blocked)
         }

@@ -55,6 +55,8 @@ class BusStore(val service: BusService, private val scope: CoroutineScope = appS
     private val script = ArrayDeque<Beat>()
     /** When each bus on its way will be at its stop. */
     private val arrivals = HashMap<Int, Double>()
+    /** When the last person to board each bus will be on it. */
+    private val boarded = HashMap<Int, Double>()
     private var playing: Job? = null
 
     // MARK: Loading
@@ -82,6 +84,7 @@ class BusStore(val service: BusService, private val scope: CoroutineScope = appS
         playing = null
         script.clear()
         arrivals.clear()
+        boarded.clear()
         game = new
         scene = new?.let(::BusScene)
         cleared = null
@@ -128,14 +131,19 @@ class BusStore(val service: BusService, private val scope: CoroutineScope = appS
                 when (val beat = script.removeFirst()) {
                     is Beat.Arriving -> arrivals.remove(beat.bus)?.let { pause((it - now()) * 1000) }
                     is Beat.Step -> {
-                        show(beat.step)
-                        pause(hurried(if (beat.step.kind == BusStep.Kind.Boarded) 150.0 else 260.0))
+                        val step = beat.step
+                        // Not until the last one's on.
+                        if (step.kind == BusStep.Kind.Left) boarded.remove(step.bus)?.let { pause((it - now()) * 1000) }
+                        show(step)
+                        if (step.kind == BusStep.Kind.Boarded) boarded[step.bus] = now() + WalkTiming.BOARD
+                        pause(hurried(if (step.kind == BusStep.Kind.Boarded) 150.0 else 260.0))
                     }
                     is Beat.Cleared -> {
                         cleared = scene?.level
                         pause(1500.0)
                         cleared = null
                         arrivals.clear()
+                        boarded.clear()
                         scene = BusScene(beat.next)
                         pause(300.0)
                     }
