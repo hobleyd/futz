@@ -1,4 +1,4 @@
-use super::board::{best_merge, cells, decode, deal, encode, neighbours, play, top, Gather, Stack, Step};
+use super::board::{best_gather, cells, decode, deal, encode, neighbours, play, settle, top, Gather, Stack, Step};
 use super::game::Game;
 use super::{Level, CLEAR_AT};
 use crate::rng::Rng;
@@ -98,7 +98,30 @@ fn merges_choose_the_pure_stack_then_follow_on() {
     assert_eq!(stacks[9], vec![0; 6]);
     assert_eq!(stacks[10], vec![2]);
     assert_eq!(stacks[18], vec![1, 1], "17's b piled onto the moved one");
-    assert!(best_merge(&stacks, &near).is_none(), "settled");
+    assert!(best_gather(&stacks, &near).is_none(), "settled");
+}
+
+#[test]
+fn three_in_a_line_make_one_pile() {
+    let near = neighbours(&cells(2));
+    // 8, 9 and 10 in a row, a's on top: 8 is all a's, the others aren't.
+    // 9's mustn't go to 8 on their own, leaving 10's behind.
+    let mut stacks = board(&[(8, "a"), (9, "baa"), (10, "caaa")]);
+    assert_eq!(settle(&mut stacks, &near), vec![
+        Step { from: 10, to: 9, colour: 0, count: 3, cleared: 0 },
+        Step { from: 9, to: 8, colour: 0, count: 5, cleared: 0 },
+    ]);
+    assert_eq!(stacks, board(&[(8, "aaaaaa"), (9, "b"), (10, "c")]));
+}
+
+#[test]
+fn a_pile_flies_only_once_it_is_all_there() {
+    let near = neighbours(&cells(2));
+    // 9 is all a's and has ten once 10's arrive, but 8's belong with them.
+    let mut stacks = board(&[(8, "aa"), (9, "aaaaa"), (10, "caaaaa")]);
+    let steps = settle(&mut stacks, &near);
+    assert_eq!(steps.iter().map(|s| s.cleared).collect::<Vec<_>>(), vec![0, 12]);
+    assert_eq!(stacks, board(&[(10, "c")]));
 }
 
 #[test]
@@ -106,7 +129,7 @@ fn a_new_board_starts_settled() {
     for level in Level::ALL {
         for seed in 0..20 {
             let g = Game::deal("t".into(), level, &mut Rng::seeded(seed));
-            assert!(best_merge(&g.stacks, &neighbours(&cells(level.radius()))).is_none());
+            assert!(best_gather(&g.stacks, &neighbours(&cells(level.radius()))).is_none());
         }
     }
 }

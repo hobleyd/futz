@@ -5,10 +5,10 @@
 //! The new pile is all one colour (it started empty), and flies away once
 //! it's `CLEAR_AT` tiles or more.
 //!
-//! Then the board settles: wherever two touching stacks show the same colour
-//! on top, one's top run moves onto the other, the best such merge first (see
-//! `best_merge`), until no two touching stacks match. A stack of one colour
-//! that reaches `CLEAR_AT` flies away.
+//! Then the board settles: wherever touching stacks show the same colour on
+//! top, the whole group's top runs gather into one pile, the best such group
+//! first (see `best_gather`), until no two touching stacks match. A pile of
+//! one colour that reaches `CLEAR_AT` flies away.
 
 use super::CLEAR_AT;
 use crate::rng::Rng;
@@ -121,49 +121,72 @@ fn clear(stacks: &mut [Stack], cell: usize) -> usize {
     }
 }
 
-/// Makes the merges touching stacks with the same colour on top call for,
-/// best first, until there are none. Each merge joins two runs into one,
-/// so it ends.
+/// Gathers each group of touching stacks with the same colour on top into
+/// one pile, best first, until there are none. Each merge joins two runs into
+/// one, so it ends.
 pub fn settle(stacks: &mut [Stack], neighbours: &[Vec<usize>]) -> Vec<Step> {
     let mut steps = Vec::new();
-    while let Some((from, to)) = best_merge(stacks, neighbours) {
-        let Some((colour, count)) = top(&stacks[from]) else { break };
-        take(stacks, from, to, count);
-        let cleared = clear(stacks, to);
-        steps.push(Step { from, to, colour, count, cleared });
+    while let Some(merges) = best_gather(stacks, neighbours) {
+        let last = merges.len() - 1;
+        for (i, (from, to)) in merges.into_iter().enumerate() {
+            let Some((colour, count)) = top(&stacks[from]) else { break };
+            take(stacks, from, to, count);
+            // Only the finished pile flies, so a stack passed through on the
+            // way doesn't leave without the rest.
+            let cleared = if i == last { clear(stacks, to) } else { 0 };
+            steps.push(Step { from, to, colour, count, cleared });
+        }
     }
     steps
 }
 
-/// The best merge on the board: which top run should move onto which
-/// touching stack with the same colour on top. In order of preference:
-/// one that makes a stack fly away; onto a stack of only that colour (so it
-/// stays pure, and can fly); one that empties a cell; onto the stack with
-/// the most other matching neighbours (they can follow it there); and the
-/// longest run it makes. `None` if no two touching stacks match.
-pub fn best_merge(stacks: &[Stack], neighbours: &[Vec<usize>]) -> Option<(usize, usize)> {
-    let mut best: Option<(usize, usize, usize)> = None;
+/// The best gathering on the board, as merges `(from, to)` in order: a whole
+/// group of touching stacks with the same colour on top, onto one of them.
+/// The farthest go first, hopping stack to stack, so none is cut off when
+/// one between it and the pile moves. In order of preference: a pile that
+/// flies away; onto a stack of only that colour (so it stays pure, and can
+/// fly); onto the stack the most others touch; and the biggest pile. `None`
+/// if no two touching stacks match.
+pub fn best_gather(stacks: &[Stack], neighbours: &[Vec<usize>]) -> Option<Vec<(usize, usize)>> {
+    let mut best = None;
     for to in 0..stacks.len() {
         let Some((colour, onto)) = top(&stacks[to]) else { continue };
+        let merges = paths(stacks, neighbours, to, colour);
+        if merges.is_empty() {
+            continue;
+        }
         let pure = onto == stacks[to].len();
-        let matching = |n: usize| top(&stacks[n]).is_some_and(|(c, _)| c == colour);
-        for &from in &neighbours[to] {
-            let Some((_, run)) = top(&stacks[from]).filter(|&(c, _)| c == colour) else { continue };
-            let flies = pure && onto + run >= CLEAR_AT;
-            let empties = run == stacks[from].len();
-            let others = neighbours[to].iter().filter(|&&n| n != from && matching(n)).count();
-            let worth = usize::from(flies) * 100_000
-                + usize::from(pure) * 10_000
-                + usize::from(empties) * 1_000
-                + others * 100
-                + onto
-                + run;
-            if best.is_none_or(|b| worth > b.0) {
-                best = Some((worth, from, to));
+        let pile = onto + merges.iter().filter_map(|&(from, _)| top(&stacks[from])).map(|(_, run)| run).sum::<usize>();
+        let touching = merges.iter().filter(|&&(_, onto)| onto == to).count();
+        let worth = (pure && pile >= CLEAR_AT, pure, touching, pile);
+        if best.as_ref().is_none_or(|(b, _)| worth > *b) {
+            best = Some((worth, merges));
+        }
+    }
+    best.map(|(_, merges)| merges)
+}
+
+/// The merges that bring every stack joined to `to` by touching stacks with
+/// `colour` on top onto it, by the shortest ways, farthest first.
+fn paths(stacks: &[Stack], neighbours: &[Vec<usize>], to: usize, colour: u8) -> Vec<(usize, usize)> {
+    let mut seen = vec![false; stacks.len()];
+    seen[to] = true;
+    let mut found = vec![to];
+    let mut merges = Vec::new();
+    let mut next = 0;
+    while next < found.len() {
+        let at = found[next];
+        next += 1;
+        for &n in &neighbours[at] {
+            if !seen[n] && top(&stacks[n]).is_some_and(|(c, _)| c == colour) {
+                seen[n] = true;
+                found.push(n);
+                merges.push((n, at));
             }
         }
     }
-    best.map(|(_, from, to)| (from, to))
+    merges.reverse();
+    merges
 }
 
 fn take(stacks: &mut [Stack], from: usize, to: usize, n: usize) {

@@ -118,11 +118,11 @@ don't count. With Reduce Motion on (or Android's animations off) it's just the a
 - **Ten of a colour, and nothing else, fly away** into the night sky, and score a point a tile.
   The new pile is always one colour (it started on an empty cell), so it flies as soon as it
   reaches ten. A run of ten or more sitting on other colours has to be moved first.
-- **The board settles by itself.** Whenever two touching stacks show the same colour on top
-  (say a move uncovered one), one's top run moves onto the other, without a tap, and each
-  merge plays out in turn. The engine picks the better place: first a merge that makes a
-  stack fly away, then onto a stack of only that colour, then one that empties a cell, then
-  onto the stack the most other matches touch, so they can follow. A board is dealt settled.
+- **The board settles by itself.** Whenever touching stacks show the same colour on top
+  (say a move uncovered one), the whole group's top runs gather into one pile, without a tap,
+  and each merge plays out in turn, the farthest first, so none is left behind. The engine
+  picks the better place: first a pile that flies away, then onto a stack of only that colour,
+  then onto the stack the most others touch. A board is dealt settled.
 - **Empty the board** to win. Every board deals ten tiles of each colour, in short runs
   (how short depends on the level). If every cell fills up, nothing can move: undo, or end
   the game for the points so far.
