@@ -137,6 +137,8 @@ An iPhone and iPad app of the time-wasting games I like to play, done better: Su
   only the front bus in each lane of the depot can go.
 - **Buses drive.** Seen from above, each pulls up its lane, steers round onto the road and brakes
   into its bay, and pulls out past the others when it's full. The ones behind it move up.
+- **People walk.** The queue shuffles up as its front goes, and whoever's boarding walks along the
+  pavement and in under the roof. The bus waits until the last one's on.
 - **A bus leaves when its four seats are full**, which frees the stop. If two buses of a colour
   are waiting, the fuller one fills first.
 - **When every bus has left, the next level starts.** Level 1 has 4 buses in 3 colours; there's

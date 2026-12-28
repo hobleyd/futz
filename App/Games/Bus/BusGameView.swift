@@ -211,6 +211,14 @@ private struct StreetPlan {
         return CGPoint(x: queue == 0 ? half - out : half + out, y: road.minY - 6 - personRow * (CGFloat(row) + 0.5))
     }
 
+    /// Partway between two places, for someone moving up.
+    func person(queue: Int, along place: Double) -> CGPoint {
+        let ahead = Int(max(0, place))
+        let a = person(queue: queue, position: ahead), b = person(queue: queue, position: ahead + 1)
+        let part = CGFloat(max(0, place) - Double(ahead))
+        return CGPoint(x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part)
+    }
+
     /// Clear ground between the front of the lanes and the road.
     static let mouth: CGFloat = 34
 
@@ -334,14 +342,14 @@ private struct StreetScene: View {
     // MARK: Who's on it
 
     private func person(_ person: BusScene.Person) -> some View {
-        let (point, shown): (CGPoint, Bool) = switch person.place {
-        case let .queue(i): (plan.person(queue: person.queue, position: i), i < StreetPlan.shown)
-        case let .aboard(stop): (plan.stop(stop), false)
+        let (shown, boarding) = switch person.place {
+        case let .queue(i): (i < StreetPlan.shown, false)
+        case .aboard: (true, true)
         }
-        return PersonFigure(id: person.id, colour: person.colour)
-            .scaleEffect(plan.personScale)
+        return WalkingPerson(person: person, plan: plan)
             .opacity(shown ? 1 : 0)
-            .position(point)
+            // Past the others queueing, but in under the roof of the bus.
+            .zIndex(boarding ? 0.5 : 0)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -381,6 +389,122 @@ private struct StreetScene: View {
         case let .waiting(s, _): return "\(name), waiting for stop \(s + 1)"
         case let .depot(lane, depth): return depth == 0 ? "\(name), front of lane \(lane + 1)" : "\(name), lane \(lane + 1), behind \(depth)"
         case .gone: return name
+        }
+    }
+}
+
+/// Someone in a queue, walking to wherever the scene next puts them.
+private struct WalkingPerson: View {
+    let person: BusScene.Person
+    let plan: StreetPlan
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var doing: Doing
+    /// Counts the walks, so the end of an old one doesn't stop a newer one.
+    @State private var walks = 0
+
+    private enum Doing {
+        case standing(Double)
+        case movingUp(QueueWalk)
+        case boarding(BoardingWalk)
+        case aboard
+    }
+
+    private struct Look {
+        var point: CGPoint
+        /// Which foot's up, and how far: -1 to 1.
+        var swing = 0.0
+        var scale: CGFloat = 1
+        var opacity = 1.0
+    }
+
+    init(person: BusScene.Person, plan: StreetPlan) {
+        self.person = person
+        self.plan = plan
+        _doing = State(initialValue: Self.place(person.place).map(Doing.standing) ?? .aboard)
+    }
+
+    /// The place to stand in: those out of sight all wait at the last one shown.
+    private static func place(_ place: BusScene.Person.Place) -> Double? {
+        guard case let .queue(i) = place else { return nil }
+        return Double(min(i, StreetPlan.shown - 1))
+    }
+
+    private var still: Bool {
+        switch doing {
+        case .standing, .aboard: true
+        case .movingUp, .boarding: false
+        }
+    }
+
+    var body: some View {
+        TimelineView(.animation(paused: still)) { context in
+            let look = self.look(at: context.date)
+            PersonFigure(id: person.id, colour: person.colour, swing: look.swing)
+                .scaleEffect(plan.personScale * look.scale)
+                .opacity(look.opacity)
+                .position(look.point)
+                // The walking's all worked out here: nothing's to be tweened as well.
+                .transaction { if !$0.disablesAnimations { $0.animation = nil } }
+        }
+        .onChange(of: person.place) { _, new in go(to: new) }
+    }
+
+    private func look(at now: Date) -> Look {
+        switch doing {
+        case let .standing(place):
+            return Look(point: plan.person(queue: person.queue, along: place))
+        case let .movingUp(walk):
+            // A step a place, so both feet are down on arriving.
+            let place = walk.place(at: now)
+            return Look(point: plan.person(queue: person.queue, along: place), swing: sin(.pi * place))
+        case let .boarding(walk):
+            let from = plan.person(queue: person.queue, along: walk.from)
+            guard case let .aboard(stop) = person.place else { return Look(point: from) }
+            let end = plan.stop(stop)
+            let done = walk.progress(at: now)
+            let steps = max(2, (hypot(end.x - from.x, end.y - from.y) / 36).rounded())
+            let on = max(0, (done - 0.8) / 0.2)
+            return Look(point: BoardingWalk.point(done, from: from, to: end), swing: sin(.pi * Double(steps) * done),
+                        scale: 1 - 0.2 * CGFloat(on), opacity: 1 - on)
+        case .aboard:
+            return Look(point: plan.person(queue: person.queue, along: 0), opacity: 0)
+        }
+    }
+
+    private func go(to new: BusScene.Person.Place) {
+        let now = Date()
+        let (at, speed): (Double, Double) = switch doing {
+        case let .standing(place): (place, 0)
+        case let .movingUp(walk): (walk.place(at: now), walk.speed(at: now))
+        case .boarding, .aboard: (0, 0)
+        }
+        walks += 1
+        let end: Doing
+        let seconds: Double
+        if let to = Self.place(new) {
+            end = .standing(to)
+            guard !reduceMotion, abs(to - at) > 0.001 else {
+                doing = end
+                return
+            }
+            let walk = QueueWalk(from: at, speed: speed, to: to, start: now)
+            doing = .movingUp(walk)
+            seconds = walk.duration
+        } else {
+            end = .aboard
+            guard !reduceMotion else {
+                doing = end
+                return
+            }
+            doing = .boarding(BoardingWalk(from: at, start: now))
+            seconds = WalkTiming.board
+        }
+        let this = walks
+        Task {
+            try? await Task.sleep(for: .seconds(seconds + 0.05))
+            guard walks == this else { return }
+            doing = end
         }
     }
 }

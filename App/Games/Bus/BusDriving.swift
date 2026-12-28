@@ -242,7 +242,8 @@ struct DrivenBus: View {
                 BusFigure(colour: bus.colour, aboard: bus.aboard, seats: seats, heading: pose.heading,
                           braking: drive?.braking(at: now) ?? false, indicating: drive?.indicating(at: now) ?? false)
                     .brightness(blocked ? -0.14 : 0)
-                    .animation(.easeOut(duration: 0.2), value: bus.aboard)
+                    // A seat's taken as whoever's boarding gets there.
+                    .animation(.easeOut(duration: 0.2).delay(reduceMotion ? 0 : WalkTiming.board - 0.1), value: bus.aboard)
                     .animation(.easeOut(duration: 0.3), value: blocked)
                     .contentShape(Rectangle().inset(by: -10))
                     .rotationEffect(.radians(pose.heading))

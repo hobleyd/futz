@@ -43,6 +43,8 @@ final class BusStore {
     private var script: [Beat] = []
     /// When each bus on its way will be at its stop.
     private var arrivals: [Int: Date] = [:]
+    /// When the last person to board each bus will be on it.
+    private var boarded: [Int: Date] = [:]
     private var playing: Task<Void, Never>?
     /// Slows (or, at 0, skips) the pauses between steps.
     private let pace: Double
@@ -90,6 +92,7 @@ final class BusStore {
         playing = nil
         script = []
         arrivals = [:]
+        boarded = [:]
         game = new
         scene = new.map(BusScene.init)
         cleared = nil
@@ -138,7 +141,13 @@ final class BusStore {
                 case let .arriving(bus):
                     if let at = arrivals.removeValue(forKey: bus) { await pause(max(0, at.timeIntervalSinceNow * 1000)) }
                 case let .step(step):
+                    if step.kind == .left, let at = boarded.removeValue(forKey: step.bus) {
+                        // Not until the last one's on.
+                        await pause(max(0, at.timeIntervalSinceNow * 1000))
+                        if Task.isCancelled { return }
+                    }
                     show(step)
+                    if step.kind == .boarded { boarded[step.bus] = Date().addingTimeInterval(WalkTiming.board) }
                     await pause(hurried(step.kind == .boarded ? 150 : 260))
                 case let .cleared(next):
                     cleared = scene?.level
@@ -147,6 +156,7 @@ final class BusStore {
                     if Task.isCancelled { return }
                     cleared = nil
                     arrivals = [:]
+                    boarded = [:]
                     scene = BusScene(next)
                     await pause(300)
                 case .ended:

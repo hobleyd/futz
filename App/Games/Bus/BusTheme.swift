@@ -127,6 +127,8 @@ struct BusFigure: View {
 struct PersonFigure: View {
     let id: Int
     let colour: Int
+    /// Mid-step: which foot's up, and how far, -1 to 1. Both are down at 0.
+    var swing = 0.0
 
     static let size = CGSize(width: 26, height: 42)
     static let skin: [Color] = [
@@ -139,18 +141,36 @@ struct PersonFigure: View {
     ]
 
     var body: some View {
+        let dark = Livery.of(colour).color.mix(with: .black, by: 0.28)
+        ZStack(alignment: .top) {
+            Ellipse().fill(.black.opacity(0.16)).frame(width: 22, height: 5).offset(y: 38)
+            // Trousers
+            HStack(spacing: 2) {
+                Capsule().fill(dark).frame(width: 6, height: 15).offset(y: -4 * max(0, swing))
+                Capsule().fill(dark).frame(width: 6, height: 15).offset(y: -4 * max(0, -swing))
+            }
+            .offset(y: 26)
+            // Up on each step, and leaning over the foot that's down.
+            PersonTop(id: id, colour: colour)
+                .rotationEffect(.degrees(3 * swing), anchor: .bottom)
+                .offset(y: -1.5 * abs(swing))
+        }
+        .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
+    }
+}
+
+/// From the coat up. On its own so that it isn't worked out again for every
+/// frame of a walk.
+private struct PersonTop: View {
+    let id: Int
+    let colour: Int
+
+    var body: some View {
         let livery = Livery.of(colour)
         let mix = id &* 7 + 3
         let hatted = mix % 4 == 0
         let dark = livery.color.mix(with: .black, by: 0.28)
         ZStack(alignment: .top) {
-            Ellipse().fill(.black.opacity(0.16)).frame(width: 22, height: 5).offset(y: 38)
-            // Trousers
-            HStack(spacing: 2) {
-                Capsule().fill(dark).frame(width: 6, height: 15)
-                Capsule().fill(dark).frame(width: 6, height: 15)
-            }
-            .offset(y: 26)
             // Coat
             UnevenRoundedRectangle(topLeadingRadius: 9, bottomLeadingRadius: 4, bottomTrailingRadius: 4, topTrailingRadius: 9)
                 .fill(livery.color)
@@ -163,11 +183,11 @@ struct PersonFigure: View {
                 .frame(width: 14, height: 12)
                 .offset(y: 17)
             // Head: hair (or a hat to match) behind the face
-            Circle().fill(hatted ? dark : Self.hair[mix % Self.hair.count]).frame(width: 15, height: 15)
-            Circle().fill(Self.skin[(id / 2 &* 5 + id) % Self.skin.count]).frame(width: 12, height: 12).offset(y: 3)
+            Circle().fill(hatted ? dark : PersonFigure.hair[mix % PersonFigure.hair.count]).frame(width: 15, height: 15)
+            Circle().fill(PersonFigure.skin[(id / 2 &* 5 + id) % PersonFigure.skin.count]).frame(width: 12, height: 12).offset(y: 3)
             if hatted { Capsule().fill(dark).frame(width: 18, height: 3.5).offset(y: 3) }
         }
-        .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
+        .frame(width: PersonFigure.size.width, height: PersonFigure.size.height, alignment: .top)
     }
 }
 
