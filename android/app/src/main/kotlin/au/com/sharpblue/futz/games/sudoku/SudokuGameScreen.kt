@@ -93,6 +93,7 @@ private fun Panel(
 ) = Column(modifier, Arrangement.spacedBy(12.dp)) {
     val matched = inMatch
     if (game.solved) {
+        TheEnd()
         SolvedCard(game, if (matched) null else game.technique?.let { { onAnother(it.id) } }, if (matched) null else onDone)
         return@Column
     }

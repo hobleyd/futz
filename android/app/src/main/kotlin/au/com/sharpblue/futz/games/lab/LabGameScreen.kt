@@ -92,6 +92,7 @@ fun LabGameScreen(store: LabStore, onBack: () -> Unit) {
                 Rack(store, game, RackLayout(game.flasks.size, maxWidth.value, maxHeight.value), pour, step) { tip.value }
             }
             AnimatedVisibility(game.solved && step == PourStep.Done, Modifier.padding(horizontal = 16.dp).widthIn(max = 520.dp), enter = slideInVertically { it } + fadeIn()) {
+                TheEnd()
                 SolvedCard(game, !matched, { go { store.start(game.level.id) } }, onBack)
             }
             if (!game.solved) {

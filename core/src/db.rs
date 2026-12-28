@@ -3,6 +3,7 @@
 //! new game doesn't repeat one.
 
 use crate::error::Result;
+use crate::records::{Best, Measure};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::Path;
 
@@ -95,6 +96,32 @@ impl Db {
             params![game, category],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?)
+    }
+
+    /// The best result under any of `categories`, and since when: of equals,
+    /// the first.
+    pub fn best(&self, game: &str, categories: &[&str], measure: Measure) -> Result<Option<Best>> {
+        let order = if measure.higher_is_better() { "DESC" } else { "ASC" };
+        let sql = format!("SELECT seconds, finished_at FROM results WHERE game = ?1 AND category = ?2 ORDER BY seconds {order}, finished_at LIMIT 1");
+        let mut best: Option<Best> = None;
+        for category in categories {
+            let found = self
+                .conn
+                .query_row(&sql, params![game, category], |r| Ok(Best { value: r.get(0)?, age: now() - r.get::<_, i64>(1)? }))
+                .optional()?;
+            let Some(found) = found else { continue };
+            let better = best.is_none_or(|b| if measure.higher_is_better() { found.value > b.value } else { found.value < b.value });
+            if better {
+                best = Some(found);
+            }
+        }
+        Ok(best)
+    }
+
+    /// Makes every result so far `days` older.
+    #[cfg(test)]
+    pub fn age_results(&self, days: i64) {
+        self.conn.execute("UPDATE results SET finished_at = finished_at - ?1", [days * 86_400]).unwrap();
     }
 
     pub fn mark_dealt(&self, game: &str, puzzle: &str) -> Result<()> {

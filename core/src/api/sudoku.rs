@@ -19,6 +19,7 @@
 
 use super::{arg, opt, Core};
 use crate::error::{Error, Result};
+use crate::records::Measure;
 use crate::sudoku::bank;
 use crate::sudoku::game::{Game, Source, UseView};
 use crate::sudoku::generate::generate_matching;
@@ -76,7 +77,7 @@ impl Core {
     fn store_game(&self, game: &Game) -> Result<()> {
         let db = self.db();
         if game.solved {
-            db.record_result(GAME, &game.puzzle, Some(category(game)), game.elapsed, game.hints)?;
+            self.finish(&db, GAME, &game.puzzle, category(game), Measure::Time, game.elapsed, game.hints)?;
             db.clear(GAME)
         } else {
             db.save(GAME, &serde_json::to_string(game)?)

@@ -183,6 +183,7 @@ private fun Desk(store: AnagramStore, game: AnagramGame, room: Room, onDone: () 
         if (game.completed) {
             CompletedCard(game, store.busy, store.opponentName) { go { store.nextPuzzle() } }
         } else if (game.finished) {
+            TheEnd()
             FinishedCard(game, { go { store.start(game.letters.length) } }, onDone)
         } else {
             Box(Modifier.fillMaxWidth().height(AnagramLayout.TRACE_HEIGHT.dp).padding(horizontal = 12.dp), Alignment.Center) { trace() }

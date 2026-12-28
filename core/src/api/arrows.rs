@@ -15,6 +15,7 @@ use super::{arg, Core};
 use crate::arrows::game::Game;
 use crate::arrows::Level;
 use crate::error::{Error, Result};
+use crate::records::Measure;
 use serde_json::{json, Value};
 
 const GAME: &str = "arrows";
@@ -50,7 +51,7 @@ impl Core {
         let out = f(&mut game)?;
         let db = self.db();
         if game.solved() {
-            db.record_result(GAME, &game.puzzle(), Some(game.level.id()), game.misses as f64, game.misses)?;
+            self.finish(&db, GAME, &game.puzzle(), game.level.id(), Measure::Misses, game.misses as f64, game.misses)?;
             db.clear(GAME)?;
         } else {
             db.save(GAME, &serde_json::to_string(&game)?)?;

@@ -52,7 +52,11 @@ suspend fun EngineCalling.tell(method: String, vararg args: Pair<String, Any?>) 
  *
  * Prefer a game's typed service (e.g. `SudokuService`) to calling this directly.
  */
-class Engine(dataDir: File) : EngineCalling {
+class Engine(
+    dataDir: File,
+    /** Told, before the call that did it returns, when a result beats your best. */
+    private val onRecord: (Record) -> Unit = {},
+) : EngineCalling {
     private val queue: CoroutineDispatcher =
         Executors.newSingleThreadExecutor { Thread(it, "futz.engine").apply { isDaemon = true } }.asCoroutineDispatcher()
     private var openError: String? = null
@@ -66,11 +70,17 @@ class Engine(dataDir: File) : EngineCalling {
         }
     }
 
-    override suspend fun <T> call(method: String, args: Map<String, Any?>, type: DeserializationStrategy<T>): T = withContext(queue) {
+    override suspend fun <T> call(method: String, args: Map<String, Any?>, type: DeserializationStrategy<T>): T {
+        val (value, record) = withContext(queue) { answer(method, args, type) }
+        record?.let(onRecord)
+        return value
+    }
+
+    private fun <T> answer(method: String, args: Map<String, Any?>, type: DeserializationStrategy<T>): Pair<T, Record?> {
         if (core == 0L) throw EngineError(null, openError ?: "engine not open")
         val answer = Native.call(core, method, JsonObject(args.mapValues { json(it.value) }).toString())
             ?: throw EngineError(null, "no reply from the engine")
-        read(method, answer, type)
+        return read(method, answer, type) to record(answer)
     }
 
     companion object {
@@ -94,6 +104,12 @@ class Engine(dataDir: File) : EngineCalling {
                 throw EngineError(null, "Couldn't read the engine's answer to $method: ${e.message}")
             }
         }
+
+        /** The best that call beat, if it did. */
+        fun record(answer: String): Record? =
+            // Hardly any do, so it's not worth reading them all again to see.
+            if ("\"record\"" !in answer) null
+            else json.parseToJsonElement(answer).jsonObject["record"]?.let { json.decodeFromJsonElement(Record.serializer(), it) }
 
         private fun json(value: Any?): JsonElement = when (value) {
             null -> JsonNull

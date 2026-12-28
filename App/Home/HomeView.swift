@@ -78,6 +78,9 @@ struct HomeView: View {
                   systemImage: "cube.fill", tint: Color(red: 0.13, green: 0.33, blue: 0.63)),
     ].sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
+    /// MARKETING_VERSION, in project.yml.
+    private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+
     private func inProgress(_ route: Route) -> Bool {
         switch route {
         case .sudoku: sudoku.inProgress != nil
@@ -118,6 +121,9 @@ struct HomeView: View {
                         .font(Workshop.didot(15, italic: true))
                         .foregroundStyle(Workshop.smoke)
                         .padding(.top, 10)
+                    Text("Version \(Self.version)")
+                        .font(.caption)
+                        .foregroundStyle(Workshop.smoke.opacity(0.8))
                 }
                 .padding()
                 .comfortableWidth(1120)
@@ -190,6 +196,9 @@ struct HomeView: View {
                 #endif
             }
         }
+        // Left before the end was shown: celebrate wherever you've gone.
+        .onChange(of: navigator.path) { Celebration.shared.leftGame() }
+        .overlay { CelebrationOverlay() }
         .alert("Something went wrong", isPresented: Binding(get: { error != nil }, set: { if !$0 { clearErrors() } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -233,8 +242,14 @@ extension HomeView {
     /// a game over). FUTZ_DEBUG_ARROWS=<level id> starts a cube of Arrows
     /// (=list opens its front page), and FUTZ_DEBUG_ARROWS_TAPS=<n> then taps
     /// that many arrows, whichever comes first (so with misses among them).
+    /// FUTZ_DEBUG_RECORD=<size, 0–1> lets off the fireworks for a win that big.
     func debugLaunch() async {
         let env = ProcessInfo.processInfo.environment
+        if let size = env["FUTZ_DEBUG_RECORD"].flatMap(Double.init) {
+            Celebration.shared.beat(Record(title: "New high score", detail: "1240 points, up from 980 points. The old best stood for 3 weeks.", size: size))
+            Celebration.shared.leftGame()
+            return
+        }
         if let arg = env["FUTZ_DEBUG_MATCH"] {
             await debugMatch(arg, env: env)
             return

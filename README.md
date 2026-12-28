@@ -2,6 +2,12 @@
 
 An iPhone, iPad and Android app of the time-wasting games I like to play, done better: Sudoku, Anagrams, Mad Lab, Toy Blocks, Hexes, Bus Stop and Arrows.
 
+**Beat your own best and there are fireworks**: a high score (Anagrams, Toy Blocks, Hexes), the
+furthest level (Bus Stop), the fewest moves (Mad Lab, Hexes) or misses (Arrows), or the fastest
+time (Sudoku). The more you beat it by, or the longer it had stood, the bigger the display: half
+as good again, or three months, gets the lot. Your first result has nothing to beat, and matches
+don't count. With Reduce Motion on (or Android's animations off) it's just the announcement.
+
 ## Sudoku
 
 - **Puzzles sorted by the rule they need.** Futz solves every puzzle the way a person does,
@@ -241,6 +247,7 @@ An iPhone, iPad and Android app of the time-wasting games I like to play, done b
         cube.rs         how the sides join, what's in an arrow's way, covering a cube
         game.rs         a cube in play: taps, misses, restart
       db.rs             SQLite: game in progress, results, puzzles dealt
+      records.rs        beating your own best: what to say, and how big a win it is
       api/              what the app can call, one module per game
       ffi.rs            the C function Swift calls
       jni.rs            the same, for Kotlin (the `jni` feature)
@@ -248,7 +255,8 @@ An iPhone, iPad and Android app of the time-wasting games I like to play, done b
     core/words/dict.db     the SharpBlue dictionary: the anagram words and their definitions
                            (not in git: tools/fetch-dictionary.sh)
     App/
-      Core/             Engine (the FFI), and Room: how much space a screen has
+      Core/             Engine (the FFI), Room (how much space a screen has), and Celebration
+                        (the fireworks)
       Home/             the list of games, navigation
       Games/Sudoku/     service (typed API), store (screen logic), views, and the photo
                         reader (PuzzleScanner: Vision finds the grid and reads the digits)
@@ -263,7 +271,7 @@ An iPhone, iPad and Android app of the time-wasting games I like to play, done b
     Tests/              XCTest: the store against a fake, the real engine's contract
     android/app/src/
       main/kotlin/…/futz/
-        core/           Engine (the JNI), fonts, and what the screens share
+        core/           Engine (the JNI), fonts, the fireworks, and what the screens share
         home/ games/ match/   as in App/, file for file where it can be
       test/             the stores against fakes, the real engine's contract, whole matches
       androidTest/      what needs a phone: Bonjour, and reading a printed puzzle
@@ -328,6 +336,9 @@ Add `core/src/<game>/` and `core/src/api/<game>.rs` (methods prefixed `<game>.`,
 and routes in `App/Home/HomeView.swift`. For Android, the same under
 `android/app/src/main/kotlin/au/com/sharpblue/futz/games/`, with its routes in `home/Navigator.kt`,
 `home/HomeScreen.kt` and `MainActivity.kt`.
+
+To have a beaten best celebrated, record results with `Core::finish`, and put `.theEnd()` (in
+Kotlin, `TheEnd()`) on what the game shows when it's over.
 
 ## Building
 

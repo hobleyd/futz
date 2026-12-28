@@ -48,7 +48,8 @@ pub unsafe extern "C" fn fz_open(data_dir: *const c_char, error: *mut *mut c_cha
     }
 }
 
-/// Calls `method` with JSON `args`. Returns `{"ok": <result>}` or
+/// Calls `method` with JSON `args`. Returns `{"ok": <result>}` (with
+/// `"record": {"title", "detail", "size"}` if it beat your best) or
 /// `{"error": {"code": n|null, "message": "..."}}`, to free with
 /// `fz_string_free`. Safe to call from any thread.
 ///
@@ -74,7 +75,10 @@ pub(crate) fn answer(core: Option<&Core>, method: &str, args: &str) -> String {
         }
     };
     match catch_unwind(AssertUnwindSafe(|| core.call(method, &args))) {
-        Ok(Ok(v)) => json!({ "ok": v }).to_string(),
+        Ok(Ok(v)) => match core.take_record() {
+            Some(record) => json!({ "ok": v, "record": record }).to_string(),
+            None => json!({ "ok": v }).to_string(),
+        },
         Ok(Err(e)) => error_json(e.code, &e.message),
         Err(_) => error_json(None, &format!("the engine crashed in {method}")),
     }

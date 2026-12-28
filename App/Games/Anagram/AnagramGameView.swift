@@ -168,6 +168,7 @@ struct AnagramGameView: View {
                 FinishedCard(game: game,
                              onAnother: { Task { await store.start(length: game.letters.count) } },
                              onDone: { dismiss() })
+                    .theEnd()
                     .padding()
             } else {
                 traceLine

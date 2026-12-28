@@ -3,6 +3,8 @@ package au.com.sharpblue.futz.home
 import android.content.Intent
 import au.com.sharpblue.futz.BuildConfig
 import au.com.sharpblue.futz.Stores
+import au.com.sharpblue.futz.core.Celebration
+import au.com.sharpblue.futz.core.Record
 import au.com.sharpblue.futz.core.go
 import au.com.sharpblue.futz.match.MatchGame
 import au.com.sharpblue.futz.match.MatchSession
@@ -42,7 +44,8 @@ import kotlinx.coroutines.delay
  *   match of Anagrams, a second apart, and `FUTZ_DEBUG_MATCH_HINTS=<n>` follows
  *   that many hints in a match of Mad Lab.
  *
- * Any game's front page is `list`.
+ * Any game's front page is `list`. `FUTZ_DEBUG_RECORD=<size, 0–1>` lets off the
+ * fireworks for a win that big.
  */
 object DebugLaunch {
     private var words = emptyMap<String, String>()
@@ -59,6 +62,10 @@ object DebugLaunch {
         go {
             stores.loading.await()
             stores.launch()
+            word("FUTZ_DEBUG_RECORD")?.toDoubleOrNull()?.let {
+                Celebration.beat(Record("New high score", "1240 points, up from 980 points. The old best stood for 3 weeks.", it))
+                Celebration.leftGame()
+            }
         }
     }
 

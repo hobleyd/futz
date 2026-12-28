@@ -17,6 +17,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import au.com.sharpblue.futz.core.Alert
+import au.com.sharpblue.futz.core.Celebration
+import au.com.sharpblue.futz.core.CelebrationOverlay
 import au.com.sharpblue.futz.core.LocalReduceMotion
 import au.com.sharpblue.futz.core.OnChange
 import au.com.sharpblue.futz.core.go
@@ -89,6 +91,9 @@ class MainActivity : ComponentActivity() {
         }
         // In a match, the way out's in the match's bar.
         NavigationStack(navigator, { if (navigator.path.lastOrNull() != Route.MatchGame) navigator.back() }) { route -> Screen(route, stores) }
+        // Left before the end was shown: celebrate wherever you've gone.
+        OnChange(navigator.path) { _, _ -> Celebration.leftGame() }
+        CelebrationOverlay()
         stores.error?.let { Alert("Something went wrong", it, stores::clearErrors) }
     }
 

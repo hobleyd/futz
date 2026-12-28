@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import au.com.sharpblue.futz.BuildConfig
 import au.com.sharpblue.futz.Stores
 import au.com.sharpblue.futz.core.*
 
@@ -89,6 +90,7 @@ fun HomeScreen(stores: Stores, navigator: Navigator) {
                         Ic(Sym.flame, 16, Workshop.smoke)
                         Txt("More mischief to come.", 15, color = Workshop.smoke, family = Fonts.didone, italic = true)
                     }
+                    Txt("Version ${BuildConfig.VERSION_NAME}", 12, color = Workshop.smoke.a(0.8f))
                 }
             }
         }

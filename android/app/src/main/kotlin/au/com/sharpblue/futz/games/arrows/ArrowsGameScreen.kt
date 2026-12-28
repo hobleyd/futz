@@ -47,6 +47,7 @@ fun ArrowsGameScreen(store: ArrowsStore, onBack: () -> Unit) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 ArrowCube(game, store.slides, motion, { motion = it }, Modifier.fillMaxSize()) { go { store.tap(it) } }
                 androidx.compose.animation.AnimatedVisibility(store.finished, Modifier.align(Alignment.Center), enter = scaleIn(spring(0.8f, 250f), 0.9f) + fadeIn()) {
+                    TheEnd()
                     Cleared(game, store.busy, onBack) { go { if (store.start(game.level.id)) motion = CubeMotion.still(CubeFace.all[0].facing) } }
                 }
             }

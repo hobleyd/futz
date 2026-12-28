@@ -167,6 +167,7 @@ fun BlocksGameScreen(store: BlocksStore, onBack: () -> Unit) {
                 toyPiece(shape, at, pitch, GAP * density)
             }
             AnimatedVisibility(game.over, Modifier.align(Alignment.Center), enter = scaleIn(spring(0.8f, 300f), 0.9f) + fadeIn()) {
+                TheEnd()
                 GameOverCard(game, if (matched) null else store.best, store.newBest && !matched, !matched, { go { store.start() } }, onBack)
             }
         }

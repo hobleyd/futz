@@ -67,6 +67,7 @@ struct SudokuGameView: View {
             if game.solved {
                 SolvedCard(game: game, onAnother: inMatch ? nil : game.technique.map { rule in { onAnother(rule.id) } },
                            onDone: inMatch ? nil : { dismiss() })
+                    .theEnd()
                     .padding(.horizontal)
                 Spacer(minLength: 0)
             } else {

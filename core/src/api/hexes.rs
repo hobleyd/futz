@@ -18,6 +18,7 @@ use super::{arg, Core};
 use crate::error::{Error, Result};
 use crate::hexes::game::Game;
 use crate::hexes::Level;
+use crate::records::Measure;
 use serde_json::{json, Value};
 
 const GAME: &str = "hexes";
@@ -61,9 +62,9 @@ impl Core {
     fn store_hexes(&self, game: &Game) -> Result<()> {
         let db = self.db();
         if game.over() {
-            db.record_result(GAME, &game.puzzle(), Some(game.level.id()), game.score() as f64, 0)?;
+            self.finish(&db, GAME, &game.puzzle(), game.level.id(), Measure::Score, game.score() as f64, 0)?;
             if game.cleared() {
-                db.record_result(GAME, &game.puzzle(), Some(&cleared_category(game.level)), game.moves() as f64, 0)?;
+                self.finish(&db, GAME, &game.puzzle(), &cleared_category(game.level), Measure::Moves, game.moves() as f64, 0)?;
             }
             db.clear(GAME)
         } else {

@@ -530,3 +530,41 @@ fn a_cube_of_arrows_through_the_api() {
     }
     assert_eq!(call(&core, "arrows.restart", json!({})), dealt);
 }
+
+/// Plays a Mad Lab rack by its hints, after `wasted` hints it doesn't need.
+fn solve_a_rack(core: &Core, wasted: usize) -> Value {
+    call(core, "lab.new", json!({ "level": "apprentice", "seed": 5 }));
+    for _ in 0..wasted {
+        call(core, "lab.hint", json!({}));
+    }
+    for _ in 0..200 {
+        let hint = call(core, "lab.hint", json!({}))["hint"].clone();
+        let answer = crate::ffi::answer(Some(core), "lab.pour", &json!({ "from": hint["from"], "to": hint["to"] }).to_string());
+        let answer: Value = serde_json::from_str(&answer).unwrap();
+        if answer["ok"]["game"]["solved"] == true {
+            return answer;
+        }
+        assert!(answer.get("record").is_none(), "not till it's solved");
+    }
+    panic!("never solved");
+}
+
+#[test]
+fn beating_your_best_comes_with_the_answer() {
+    let core = core();
+    assert!(solve_a_rack(&core, 9).get("record").is_none(), "the first has nothing to beat");
+    let better = solve_a_rack(&core, 5);
+    assert_eq!(better["record"]["title"], "Your fewest moves yet");
+    assert!(solve_a_rack(&core, 5).get("record").is_none(), "a tie");
+    assert!(solve_a_rack(&core, 7).get("record").is_none(), "worse");
+
+    // The same again by one move, but over a best that's stood for a month
+    // (from when it was first set, not from the tie).
+    let size = |answer: &Value| answer["record"]["size"].as_f64().unwrap();
+    let quick = size(&solve_a_rack(&core, 4));
+    core.db().age_results(30);
+    let long = solve_a_rack(&core, 3);
+    assert!(size(&long) > quick + 0.3);
+    assert!(long["record"]["detail"].as_str().unwrap().ends_with("stood for 4 weeks."), "{long}");
+    assert!(core.take_record().is_none(), "told once");
+}

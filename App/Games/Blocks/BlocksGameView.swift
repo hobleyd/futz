@@ -86,6 +86,7 @@ struct BlocksGameView: View {
                 GameOverCard(score: game.score, best: inMatch ? nil : store.best, newBest: store.newBest && !inMatch, lines: game.lines,
                              actions: !inMatch,
                              onAgain: { Task { await store.start() } }, onDone: { dismiss() })
+                    .theEnd()
                     .frame(maxWidth: 420)
                     .padding(28)
                     .transition(.scale(scale: 0.9).combined(with: .opacity))

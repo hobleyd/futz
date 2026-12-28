@@ -123,6 +123,7 @@ struct HexesGameView: View {
                 OverCard(game: game, actions: !inMatch,
                          onAnother: { Task { await store.start(level: game.level.id) } },
                          onDone: { dismiss() })
+                    .theEnd()
                     .frame(maxWidth: 440)
                     .padding(24)
                     .transition(.scale(scale: 0.9).combined(with: .opacity))

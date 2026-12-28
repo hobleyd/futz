@@ -111,6 +111,7 @@ struct LabGameView: View {
                 SolvedCard(game: game, actions: !inMatch,
                            onAnother: { Task { await store.start(level: game.level.id) } },
                            onDone: { dismiss() })
+                    .theEnd()
                     .padding(.horizontal)
                     .comfortableWidth(520)
                     .transition(.move(edge: .bottom).combined(with: .opacity))

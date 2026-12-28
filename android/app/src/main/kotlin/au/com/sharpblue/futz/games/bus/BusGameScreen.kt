@@ -159,7 +159,7 @@ fun BusGameScreen(store: BusStore, onBack: () -> Unit) {
             }
         }
         if (store.ended) Box(Modifier.matchParentSize().background(Color.Black.a(0.35f)).clickable(remember { MutableInteractionSource() }, null) {})
-        AnimatedVisibility(store.ended, Modifier.align(Alignment.Center), enter = scaleIn(spring(0.8f, 400f), 0.9f) + fadeIn()) { GameOver(store, scene, ::again, onBack) }
+        AnimatedVisibility(store.ended, Modifier.align(Alignment.Center), enter = scaleIn(spring(0.8f, 400f), 0.9f) + fadeIn()) { TheEnd(); GameOver(store, scene, ::again, onBack) }
     }
     if (replacing) Confirm("Start a new game?", "Start", "You'll go back to level ${store.game?.start?.level ?: 1}.", { replacing = false }) { again() }
 }

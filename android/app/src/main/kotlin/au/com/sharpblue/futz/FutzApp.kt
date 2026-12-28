@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.edit
+import au.com.sharpblue.futz.core.Celebration
 import au.com.sharpblue.futz.core.Engine
 import au.com.sharpblue.futz.core.GameStore
 import au.com.sharpblue.futz.core.appScope
@@ -42,7 +43,7 @@ class FutzApp : Application() {
 /** Every game's store, and where the app is: they outlive the activity, which Android remakes as it likes. */
 class Stores(app: Application) {
     private val folder = app.filesDir.resolve("Futz")
-    private val engine = Engine(folder)
+    private val engine = Engine(folder, Celebration::beat)
     private val dictionary = Dictionary(app)
 
     val navigator = Navigator()

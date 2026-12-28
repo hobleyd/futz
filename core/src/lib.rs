@@ -9,6 +9,7 @@
 //! - `sudoku`: the board, a brute-force solver, the human solving techniques,
 //!   grading by technique, generation, the puzzle bank and a game in play
 //! - `db`: saved games, results and what has been played
+//! - `records`: beating your own best, and by how much
 //! - `api` + `ffi`: what the Swift app calls; `jni`: the Android app's way in
 
 pub mod anagram;
@@ -23,5 +24,6 @@ pub mod hexes;
 #[cfg(feature = "jni")]
 pub mod jni;
 pub mod lab;
+pub mod records;
 pub mod rng;
 pub mod sudoku;

@@ -218,6 +218,7 @@ fun HexesGameScreen(store: HexesStore, onBack: () -> Unit) {
             }
         }
         AnimatedVisibility(game.over && settled, Modifier.align(Alignment.Center), enter = scaleIn(spring(0.8f, 250f), 0.9f) + fadeIn()) {
+            TheEnd()
             OverCard(game, !matched, { go { store.start(game.level.id) } }, onBack)
         }
         BusyOverlay(store.busy)

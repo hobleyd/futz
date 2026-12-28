@@ -17,6 +17,7 @@ use super::{arg, Core};
 use crate::error::{Error, Result};
 use crate::lab::game::Game;
 use crate::lab::Level;
+use crate::records::Measure;
 use serde_json::{json, Value};
 
 const GAME: &str = "lab";
@@ -53,7 +54,7 @@ impl Core {
     fn store_lab(&self, game: &Game) -> Result<()> {
         let db = self.db();
         if game.solved {
-            db.record_result(GAME, &game.puzzle(), Some(game.level.id()), game.moves() as f64, game.hints)?;
+            self.finish(&db, GAME, &game.puzzle(), game.level.id(), Measure::Moves, game.moves() as f64, game.hints)?;
             db.clear(GAME)
         } else {
             db.save(GAME, &serde_json::to_string(game)?)

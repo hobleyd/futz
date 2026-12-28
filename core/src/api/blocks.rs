@@ -15,6 +15,7 @@
 use super::{arg, opt, Core};
 use crate::blocks::game::Game;
 use crate::error::{Error, Result};
+use crate::records::Measure;
 use serde_json::{json, Value};
 
 const GAME: &str = "blocks";
@@ -44,7 +45,7 @@ impl Core {
     fn store_blocks(&self, game: &Game) -> Result<()> {
         let db = self.db();
         if game.over {
-            db.record_result(GAME, &game.id, Some(CATEGORY), f64::from(game.score), 0)?;
+            self.finish(&db, GAME, &game.id, CATEGORY, Measure::Score, f64::from(game.score), 0)?;
             db.clear(GAME)
         } else {
             db.save(GAME, &serde_json::to_string(game)?)

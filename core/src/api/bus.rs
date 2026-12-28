@@ -16,6 +16,7 @@ use super::{arg, Core};
 use crate::bus::game::Game;
 use crate::bus::Start;
 use crate::error::{Error, Result};
+use crate::records::Measure;
 use serde_json::{json, Value};
 
 const GAME: &str = "bus";
@@ -53,7 +54,7 @@ impl Core {
     fn store_bus(&self, game: &Game) -> Result<()> {
         let db = self.db();
         if game.over {
-            db.record_result(GAME, &game.id, Some(category(game.start)), f64::from(game.level), 0)?;
+            self.finish(&db, GAME, &game.id, category(game.start), Measure::Level, f64::from(game.level), 0)?;
             db.clear(GAME)
         } else {
             db.save(GAME, &serde_json::to_string(game)?)

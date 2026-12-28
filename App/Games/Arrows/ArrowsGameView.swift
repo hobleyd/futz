@@ -45,7 +45,7 @@ struct ArrowsGameView: View {
             ArrowCube(game: game, slides: store.slides, motion: $motion) { arrow in
                 Task { await store.tap(arrow) }
             }
-            .overlay { if store.finished { solved(game).padding(28).transition(.scale(scale: 0.9).combined(with: .opacity)) } }
+            .overlay { if store.finished { solved(game).theEnd().padding(28).transition(.scale(scale: 0.9).combined(with: .opacity)) } }
             sides(game)
                 .padding(.horizontal)
                 .comfortableWidth(600)

@@ -75,6 +75,7 @@ struct BusGameView: View {
             if store.ended {
                 Color.black.opacity(0.35).ignoresSafeArea()
                 gameOver(scene)
+                    .theEnd()
                     .frame(maxWidth: 420)
                     .padding(28)
                     .transition(.scale(scale: 0.9).combined(with: .opacity))

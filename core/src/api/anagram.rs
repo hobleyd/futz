@@ -39,6 +39,7 @@ use crate::anagram::dictionary::Dictionary;
 use crate::anagram::game::{Game, Source};
 use crate::anagram::{MAX_LETTERS, MIN_WORD};
 use crate::error::{Error, Result};
+use crate::records::Measure;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -103,7 +104,15 @@ impl Core {
             db.record_result(GAME, &game.letters, Some(&category(game)), 0.0, u32::from(!game.completed()))?;
         }
         if game.revealed {
-            db.record_result(GAME, &game.letters, Some(&game_category(&category(game))), game.score() as f64, 0)?;
+            let puzzles = category(game);
+            let games = game_category(&puzzles);
+            // As the front page's best score. Games of your own letters
+            // don't have one: some letters make far more words than others.
+            if game.source == Source::Dealt {
+                let best = db.best(GAME, &[&games, &puzzles], Measure::Score)?;
+                self.note(Measure::Score, game.score() as f64, best);
+            }
+            db.record_result(GAME, &game.letters, Some(&games), game.score() as f64, 0)?;
             db.clear(GAME)
         } else {
             db.save(GAME, &serde_json::to_string(game)?)

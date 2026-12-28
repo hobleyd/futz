@@ -24,22 +24,23 @@ protocol EngineCalling: Sendable {
 ///
 /// Prefer a game's typed service (e.g. `SudokuService`) to calling this directly.
 final class Engine: EngineCalling, @unchecked Sendable {
-    static let shared = Engine()
-
     /// Where the database lives: Application Support, which iOS keeps and
     /// backs up (saved games and stats are worth keeping).
     let dataDir: URL
     private let core: OpaquePointer?
     let openError: String?
     private let queue = DispatchQueue(label: "futz.engine", qos: .userInitiated)
+    /// Told, before the call that did it returns, when a result beats your best.
+    private let onRecord: (@MainActor @Sendable (Record) -> Void)?
 
-    private convenience init() {
+    static let shared: Engine = {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        self.init(dataDir: support.appendingPathComponent("Futz", isDirectory: true))
-    }
+        return Engine(dataDir: support.appendingPathComponent("Futz", isDirectory: true)) { Celebration.shared.beat($0) }
+    }()
 
     /// Opens an engine on `dataDir` (tests use a scratch directory).
-    init(dataDir dir: URL) {
+    init(dataDir dir: URL, onRecord: (@MainActor @Sendable (Record) -> Void)? = nil) {
+        self.onRecord = onRecord
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         dataDir = dir
 
@@ -60,7 +61,8 @@ final class Engine: EngineCalling, @unchecked Sendable {
             let message: String
         }
         let value: T
-        enum Keys: String, CodingKey { case ok, error }
+        let record: Record?
+        enum Keys: String, CodingKey { case ok, error, record }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: Keys.self)
@@ -72,6 +74,7 @@ final class Engine: EngineCalling, @unchecked Sendable {
             } else {
                 value = try c.decode(T.self, forKey: .ok)
             }
+            record = try c.decodeIfPresent(Record.self, forKey: .record)
         }
     }
 
@@ -81,8 +84,8 @@ final class Engine: EngineCalling, @unchecked Sendable {
         return d
     }()
 
-    /// Calls the engine synchronously. Prefer the async `call`.
-    func callSync<T: Decodable>(_ method: String, _ args: [String: Any] = [:], as: T.Type = T.self) throws -> T {
+    /// Calls the engine synchronously.
+    private func answer<T: Decodable>(_ method: String, _ args: [String: Any], as: T.Type) throws -> Envelope<T> {
         guard let core else { throw EngineError(code: nil, message: openError ?? "engine not open") }
         let json = try JSONSerialization.data(withJSONObject: args)
         let argString = String(data: json, encoding: .utf8) ?? "{}"
@@ -92,7 +95,7 @@ final class Engine: EngineCalling, @unchecked Sendable {
         defer { fz_string_free(out) }
         let data = Data(bytes: out, count: strlen(out))
         do {
-            return try Engine.decoder.decode(Envelope<T>.self, from: data).value
+            return try Engine.decoder.decode(Envelope<T>.self, from: data)
         } catch let e as EngineError {
             throw e
         } catch {
@@ -103,11 +106,13 @@ final class Engine: EngineCalling, @unchecked Sendable {
     /// Calls run one after another on a serial queue, so moves land in the
     /// order they were made.
     func call<T: Decodable>(_ method: String, _ args: [String: Any], as type: T.Type) async throws -> T {
-        try await withCheckedThrowingContinuation { cont in
+        let answer: Envelope<T> = try await withCheckedThrowingContinuation { cont in
             queue.async {
-                cont.resume(with: Result { try self.callSync(method, args, as: T.self) })
+                cont.resume(with: Result { try self.answer(method, args, as: T.self) })
             }
         }
+        if let record = answer.record, let onRecord { await onRecord(record) }
+        return answer.value
     }
 }
 

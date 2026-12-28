@@ -11,7 +11,8 @@ typedef struct FZCore FZCore;
 FZCore *fz_open(const char *data_dir, char **error);
 
 // Calls `method` with `args` (a JSON object, or NULL for none). Blocks; call it
-// off the main thread. Returns {"ok": <result>} or
+// off the main thread. Returns {"ok": <result>} (with a "record" beside it if
+// that beat your best) or
 // {"error": {"code": <int or null>, "message": "..."}}, to release with
 // fz_string_free. Methods are listed in core/src/api/.
 char *fz_call(const FZCore *core, const char *method, const char *args);
