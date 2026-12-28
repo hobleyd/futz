@@ -1,5 +1,5 @@
 import Foundation
-@testable import Futz
+@testable import FutzKit
 
 /// An `ArrowsService` over two arrows: 0 points right into 1, whose
 /// tail's round the edge on the next side, and which is free to go.

@@ -1,4 +1,5 @@
 import Foundation
+import FutzCore
 
 /// An error the Rust engine reported.
 struct EngineError: LocalizedError {

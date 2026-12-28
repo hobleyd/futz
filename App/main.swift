@@ -1,0 +1,3 @@
+import FutzKit
+
+FutzApp.main()

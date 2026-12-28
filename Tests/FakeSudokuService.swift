@@ -1,5 +1,5 @@
 import Foundation
-@testable import Futz
+@testable import FutzKit
 
 /// A `SudokuService` that records what it's asked and answers from a script.
 final class FakeSudokuService: SudokuService, @unchecked Sendable {

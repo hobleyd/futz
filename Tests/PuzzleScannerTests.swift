@@ -1,6 +1,6 @@
 import UIKit
 import XCTest
-@testable import Futz
+@testable import FutzKit
 
 final class PuzzleScannerTests: XCTestCase {
     private func glyph(_ c: Character, row: Int, col: Int, dx: CGFloat = 0.5) -> PuzzleScanner.Glyph {
@@ -55,7 +55,11 @@ final class PuzzleScannerTests: XCTestCase {
         let expected = puzzle.map { Int(String($0)) ?? 0 }
         let serif = try XCTUnwrap(UIFont(name: "TimesNewRomanPSMT", size: 66))
         for (angle, font) in [(-0.05, nil), (0, nil), (0.02, nil), (0, serif), (0.03, serif)] as [(CGFloat, UIFont?)] {
-            let result = try await PuzzleScanner.scan(render(puzzle, angle: angle, font: font))
+            let photo = render(puzzle, angle: angle, font: font)
+            let start = ContinuousClock.now
+            let result = try await PuzzleScanner.scan(photo)
+            // How long each took, as on CI they've sometimes stalled.
+            print("Scanned \(font?.fontName ?? "system") at \(angle) in \(ContinuousClock.now - start)")
             let wrong = (0..<81).filter { result.values[$0] != expected[$0] }
             XCTAssertEqual(wrong.count, 0, "\(font?.fontName ?? "system") at \(angle), misread cells: \(wrong.map { "r\($0 / 9 + 1)c\($0 % 9 + 1)=\(result.values[$0]) not \(expected[$0])" })")
         }

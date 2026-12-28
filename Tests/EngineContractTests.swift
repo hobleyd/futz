@@ -1,11 +1,12 @@
 import XCTest
-@testable import Futz
+@testable import FutzKit
 
 /// The typed service against the real Rust engine: every call decodes, so the
 /// Swift models and the engine's JSON agree.
 final class EngineContractTests: XCTestCase {
     private var dir: URL!
     private var service: EngineSudokuService!
+    private let dictionary = Bundle(for: EngineContractTests.self).url(forResource: "dict", withExtension: "db")
 
     override func setUp() {
         dir = FileManager.default.temporaryDirectory.appendingPathComponent("futz-contract-\(UUID().uuidString)")
@@ -84,7 +85,7 @@ final class EngineContractTests: XCTestCase {
     /// same puzzle, and a word one finds is the other's no longer.
     func testAnAnagramMatchBetweenTwoEngines() async throws {
         func phone(_ name: String) -> EngineAnagramService {
-            EngineAnagramService(engine: Engine(dataDir: dir.appendingPathComponent(name)))
+            EngineAnagramService(engine: Engine(dataDir: dir.appendingPathComponent(name)), dictionary: dictionary)
         }
         let (host, guest, peek) = (phone("host"), phone("guest"), phone("peek"))
         let grid = GridLimits(cols: 11, rows: 8)
@@ -113,7 +114,7 @@ final class EngineContractTests: XCTestCase {
     }
 
     func testAnAnagramPuzzle() async throws {
-        let anagrams = EngineAnagramService(engine: Engine(dataDir: dir))
+        let anagrams = EngineAnagramService(engine: Engine(dataDir: dir), dictionary: dictionary)
         let catalog = try await anagrams.catalog()
         XCTAssertEqual(catalog.lengths.map(\.length), Array(4...10))
         XCTAssertGreaterThan(catalog.dictionarySize, 280_000)

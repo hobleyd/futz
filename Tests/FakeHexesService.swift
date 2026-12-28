@@ -1,5 +1,5 @@
 import Foundation
-@testable import Futz
+@testable import FutzKit
 
 /// A `HexesService` over a tiny board (a centre and its six neighbours)
 /// that moves by the real rule (but makes no chain of merges afterwards),

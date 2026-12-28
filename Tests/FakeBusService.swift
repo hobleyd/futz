@@ -1,5 +1,5 @@
 import Foundation
-@testable import Futz
+@testable import FutzKit
 
 /// A `BusService` that answers each send with the next of the results it was
 /// given, and refuses once they run out.

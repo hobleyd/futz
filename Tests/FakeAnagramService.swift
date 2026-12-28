@@ -1,5 +1,5 @@
 import Foundation
-@testable import Futz
+@testable import FutzKit
 
 /// An `AnagramService` that records the guesses it's asked about and answers
 /// from a script.
