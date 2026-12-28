@@ -11,7 +11,8 @@
 # app's data (the game in progress and your stats). Never uninstall first:
 # that deletes them.
 #
-# Signs with automatic development signing.
+# Signs with automatic development signing. It builds for the device itself, not
+# any iOS device, so a device new to the account is added to the profile.
 set -e
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
@@ -43,7 +44,7 @@ fi
 xcodegen generate --quiet
 xcodebuild build \
   -project Futz.xcodeproj -scheme Futz -configuration Release \
-  -destination 'generic/platform=iOS' \
+  -destination "id=$udid" \
   -derivedDataPath build/device \
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
   CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development" PROVISIONING_PROFILE_SPECIFIER= \
