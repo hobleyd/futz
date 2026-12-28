@@ -1,0 +1,4 @@
+module FutzCore {
+    header "futz_core.h"
+    export *
+}

@@ -43,14 +43,16 @@ struct GridLimits: Codable, Equatable, Sendable {
 struct EngineAnagramService: AnagramService {
     static let shared = EngineAnagramService(engine: Engine.shared)
     let engine: EngineCalling
+    /// Where the dictionary is, if this build has it. (Tests have their own copy.)
+    var dictionary: URL? = EngineAnagramService.shipped
 
     /// The SharpBlue dictionary (core/words/dict.db), shipped in the app: the
     /// word list and the definitions.
-    static let dictionary = Bundle.main.url(forResource: "dict", withExtension: "db")
+    static let shipped = Bundle.main.url(forResource: "dict", withExtension: "db")
 
     /// `args` plus the dictionary's path, for the calls that need it.
     private func withDictionary(_ args: [String: Any]) throws -> [String: Any] {
-        guard let path = Self.dictionary?.path else {
+        guard let path = dictionary?.path else {
             throw EngineError(code: nil, message: "This build of Futz has no dictionary.")
         }
         return args.merging(["dictionary": path]) { a, _ in a }

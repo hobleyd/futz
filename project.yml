@@ -14,23 +14,22 @@ settings:
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: "NO"
     # The Rust engine (core/) is linked in as a static library.
-    SWIFT_OBJC_BRIDGING_HEADER: core/include/futz_core.h
+    # Swift sees it as the module FutzCore (core/include/module.modulemap).
+    SWIFT_INCLUDE_PATHS: $(PROJECT_DIR)/core/include
     OTHER_LDFLAGS: -lfutz_core
     "RUST_LIB_DIR[sdk=iphoneos*]": $(PROJECT_DIR)/core/target/aarch64-apple-ios/release
     "RUST_LIB_DIR[sdk=iphonesimulator*]": $(PROJECT_DIR)/core/target/aarch64-apple-ios-sim/release
     LIBRARY_SEARCH_PATHS: $(RUST_LIB_DIR)
     "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
 targets:
-  Futz:
-    type: application
+  # Everything but the way in: a static library, so the app and the tests both
+  # link it, and the tests run without launching the app.
+  FutzKit:
+    type: library.static
     platform: iOS
     sources:
-      - App
-      # The SharpBlue dictionary: the anagram words and definitions. Fetched by
-      # tools/fetch-dictionary.sh, not in git (Collins licenses the word list).
-      - path: core/words/dict.db
-        buildPhase: resources
-        optional: true
+      - path: App
+        excludes: [main.swift, Info.plist, Assets.xcassets]
     preBuildScripts:
       - name: Build Rust engine
         script: '"$PROJECT_DIR/scripts/build-rust.sh"'
@@ -45,6 +44,26 @@ targets:
         outputFiles:
           - $(RUST_LIB_DIR)/libfutz_core.a
         discoveredDependencyFile: $(DERIVED_FILE_DIR)/build-rust.d
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: au.com.sharpblue.futz.kit
+        # Or an archive has the library in it as well, and can't be exported.
+        SKIP_INSTALL: "YES"
+  Futz:
+    type: application
+    platform: iOS
+    sources:
+      - App/main.swift
+      - App/Assets.xcassets
+      # The SharpBlue dictionary: the anagram words and definitions. Fetched by
+      # tools/fetch-dictionary.sh, not in git (Collins licenses the word list).
+      - &dictionary
+        path: core/words/dict.db
+        buildPhase: resources
+        optional: true
+    dependencies:
+      - target: FutzKit
+        link: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.com.sharpblue.futz
@@ -85,15 +104,16 @@ targets:
   FutzTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [Tests]
+    sources:
+      - Tests
+      - *dictionary
     dependencies:
-      - target: Futz
+      - target: FutzKit
+        link: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.com.sharpblue.futz.tests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Futz.app/Futz
-        BUNDLE_LOADER: $(TEST_HOST)
 schemes:
   Futz:
     build:

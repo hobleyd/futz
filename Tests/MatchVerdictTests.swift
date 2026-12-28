@@ -1,5 +1,5 @@
 import XCTest
-@testable import Futz
+@testable import FutzKit
 
 /// Who wins a match, from how each player's game ended.
 final class MatchVerdictTests: XCTestCase {

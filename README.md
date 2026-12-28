@@ -256,7 +256,7 @@ don't count. With Reduce Motion on (or Android's animations off) it's just the a
     core/bank/sudoku.txt   ~60 puzzles per rule, made by examples/build_bank.rs
     core/words/dict.db     the SharpBlue dictionary: the anagram words and their definitions
                            (not in git: tools/fetch-dictionary.sh)
-    App/
+    App/                main.swift is the app; the rest is a library, FutzKit, that it and the tests link
       Core/             Engine (the FFI), Room (how much space a screen has), and Celebration
                         (the fireworks)
       Home/             the list of games, navigation
@@ -283,7 +283,8 @@ As in veyra, the Swift app links the engine as a static library and talks to it 
 single C function (`fz_call(method, json)`, see `core/include/futz_core.h` and `core/src/api/`).
 All game logic lives in Rust. The Swift side shows what the engine reports after each move.
 Each game has a typed service protocol (`SudokuService`), so the store and screens can be tested
-against a fake.
+against a fake. The Swift tests link the app's code as a library (`FutzKit`), so they call it
+without launching the app.
 
 Tests run at three levels:
 - `cargo test` covers the engine. At every position along 150 generated solves, every rule's

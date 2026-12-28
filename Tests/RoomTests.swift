@@ -1,5 +1,5 @@
 import XCTest
-@testable import Futz
+@testable import FutzKit
 
 final class RoomTests: XCTestCase {
     func testOnlyAWideScreenPutsThingsSideBySide() {

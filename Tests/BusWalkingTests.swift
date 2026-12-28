@@ -1,5 +1,5 @@
 import XCTest
-@testable import Futz
+@testable import FutzKit
 
 final class BusWalkingTests: XCTestCase {
     private func at(_ t: Double) -> Date { Date(timeIntervalSince1970: t) }

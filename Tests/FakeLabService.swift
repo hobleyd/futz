@@ -1,5 +1,5 @@
 import Foundation
-@testable import Futz
+@testable import FutzKit
 
 /// A `LabService` over a tiny rack that pours by the real rule, so the store
 /// can be driven through a whole game.

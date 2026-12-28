@@ -1,5 +1,5 @@
 import XCTest
-@testable import Futz
+@testable import FutzKit
 
 final class BusDrivingTests: XCTestCase {
     private let road = BusRoad(bayY: 34, laneY: 90, width: 393)

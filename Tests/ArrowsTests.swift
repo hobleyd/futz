@@ -1,6 +1,6 @@
 import simd
 import XCTest
-@testable import Futz
+@testable import FutzKit
 
 @MainActor
 final class ArrowsStoreTests: XCTestCase {

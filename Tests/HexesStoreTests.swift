@@ -1,5 +1,5 @@
 import XCTest
-@testable import Futz
+@testable import FutzKit
 
 @MainActor
 final class HexesStoreTests: XCTestCase {
