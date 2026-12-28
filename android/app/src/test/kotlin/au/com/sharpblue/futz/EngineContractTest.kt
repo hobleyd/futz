@@ -260,7 +260,9 @@ class EngineContractTest {
         assertEquals(listOf(4, 6, 8, 10, 10), hexes.catalog().levels.map { it.level.colours })
         val game = hexes.newGame("novice")
         assertEquals(19, game.cells.size)
-        assertEquals(40, game.total)
+        // 40 are dealt, but now and then ten match and fly off as the board settles.
+        assertTrue("${game.total}", game.total in listOf(20, 30, 40))
+        assertEquals(game.total, game.stacks.sumOf { it.size })
         assertEquals("the centre", 6, game.neighbours(9).size)
         val from = game.stacks.indexOfFirst { it.isNotEmpty() }
         val to = game.stacks.indexOfFirst { it.isEmpty() }
