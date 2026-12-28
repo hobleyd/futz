@@ -67,7 +67,7 @@ don't count. With Reduce Motion on (or Android's animations off) it's just the a
   still blank in the crossword. Each length counts the puzzles you've played and how many you
   completed the crossword of.
 - **The dictionary is Collins Scrabble Words**: the SharpBlue dictionary's list (CSW15, plus
-  words dropped from CSW12 it kept), with the words CSW19 and CSW24 added, 281,558 in all.
+  words dropped from CSW12 it kept), with the words CSW19 and CSW24 added, 281,570 in all.
   Words of 3 letters or more count.
 - **Tap a word you've found** (or one shown at the end) for its definition from the SharpBlue
   dictionary, with examples. A form of another word says so ("Plural of ROUND") and gives that
@@ -352,11 +352,11 @@ You need Rust (via rustup) with the iOS targets, Xcode 27 or later, and XcodeGen
 
 Xcode builds the engine itself in a build phase (`scripts/build-rust.sh`).
 
-Anagrams uses the SharpBlue dictionary (`dict.db`, the file dictws serves) for its words and
-definitions. Its words are Collins Scrabble Words, which Collins licenses, so it isn't in git.
+Anagrams uses the SharpBlue dictionary (`dict.db`, lexora's `db/dictionary.db`) for its words
+and definitions. Its words are Collins Scrabble Words, which Collins licenses, so it isn't in git.
 The app ships it, so fetch it before building:
 
-    tools/fetch-dictionary.sh   # needs ssh to ishtar
+    tools/fetch-dictionary.sh   # needs ssh access to hobleyd/lexora on GitHub
 
     cd core && cargo test        # the engine's tests (Rust)
     xcodebuild test -project Futz.xcodeproj -scheme Futz \

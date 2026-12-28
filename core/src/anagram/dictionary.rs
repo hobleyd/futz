@@ -1,5 +1,5 @@
-//! The dictionary: the SharpBlue dictionary's `dict.db` (the same file dictws
-//! serves), which the app ships as a resource. Its `words` table is Collins
+//! The dictionary: the SharpBlue dictionary's `dict.db` (lexora's
+//! `db/dictionary.db`), which the app ships as a resource. Its `words` table is Collins
 //! Scrabble Words (CSW15, plus words dropped from CSW12 that it kept, plus
 //! the words CSW19 and CSW24 added); its definitions are looked up as asked.
 //!
