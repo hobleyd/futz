@@ -146,7 +146,8 @@ don't count. With Reduce Motion on (or Android's animations off) it's just the a
 - **People walk.** The queue shuffles up as its front goes, and whoever's boarding walks along the
   pavement and in under the roof. The bus waits until the last one's on.
 - **A bus leaves when its four seats are full**, which frees the stop. If two buses of a colour
-  are waiting, the fuller one fills first.
+  are waiting, the fuller one fills first. A bus is sent to the stop that's been empty longest, so
+  it only waits for another to pull out if every stop still looks taken.
 - **When every bus has left, the next level starts.** Level 1 has 4 buses in 3 colours; there's
   a bus more each level up to 20, and a colour more every other level up to 8.
 - **Five places to start**: Learner Driver (level 1), Village Run (5), Cross Town (9), Rush Hour

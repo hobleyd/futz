@@ -67,6 +67,21 @@ fn two_buses_of_a_colour_fill_the_fuller_first() {
 }
 
 #[test]
+fn a_bus_goes_to_the_stop_thats_been_empty_longest() {
+    let stop = |steps: &[Step]| steps.iter().find_map(|s| if let Step::Sent { stop, .. } = s { Some(*stop) } else { None });
+    // Each bus fills at once and leaves, so every stop's free each time.
+    let people: Vec<u8> = (0..5).flat_map(|c| [c; 4]).collect();
+    let mut y = yard([&people, &[]], &[&[0], &[1], &[2], &[3], &[4]]);
+    let stops: Vec<_> = (0..5).map(|id| stop(&y.send(id)).unwrap()).collect();
+    assert_eq!(stops, [0, 1, 2, 0, 1], "not back to one that's only just emptied");
+
+    // Bus 0 stays at its stop, so the others take turns at the rest.
+    let mut y = yard([&people[4..], &[]], &[&[0], &[1], &[2], &[3], &[4]]);
+    let stops: Vec<_> = (0..5).map(|id| stop(&y.send(id)).unwrap()).collect();
+    assert_eq!(stops, [0, 1, 2, 1, 2]);
+}
+
+#[test]
 fn every_level_has_a_seat_for_each_person_and_a_way_through() {
     let mut rng = Rng::seeded(7);
     for level in 1..=30 {
@@ -181,6 +196,7 @@ fn a_game_saved_before_there_were_starts_still_loads() {
     let mut old = serde_json::to_value(&g).unwrap();
     old.as_object_mut().unwrap().remove("start");
     old.as_object_mut().unwrap().remove("history");
+    old["yard"].as_object_mut().unwrap().remove("vacated");
     let back: Game = serde_json::from_value(old).unwrap();
     assert_eq!((back.start, back.level), (Start::Learner, 1));
     assert!(!back.view().can_undo);

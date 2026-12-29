@@ -33,6 +33,10 @@ pub struct Yard {
     /// the front one can leave.
     pub lanes: Vec<Vec<Bus>>,
     pub stops: Vec<Option<Bus>>,
+    /// The free stops a bus has left, longest ago first. (A free stop that
+    /// isn't here hasn't been used.)
+    #[serde(default)]
+    pub vacated: Vec<usize>,
 }
 
 /// One thing that happened after a bus was sent, in order, for the app to
@@ -54,19 +58,40 @@ impl Yard {
             queues: queues.into_iter().map(|people| Queue { people, gone: 0 }).collect(),
             lanes,
             stops: vec![None; STOPS],
+            vacated: Vec::new(),
         }
     }
 
-    /// Sends bus `id` to the first free stop, then lets people board until
+    /// Sends bus `id` to a free stop (see `free_stop`), then lets people board until
     /// nobody at the front can. Does nothing (no steps) if the bus isn't at
     /// the front of its lane or every stop's taken.
     pub fn send(&mut self, id: usize) -> Vec<Step> {
         let Some(lane) = self.lanes.iter().position(|l| l.first().is_some_and(|b| b.id == id)) else { return Vec::new() };
-        let Some(stop) = self.stops.iter().position(Option::is_none) else { return Vec::new() };
+        let Some(stop) = self.free_stop() else { return Vec::new() };
+        self.vacated.retain(|&s| s != stop);
         self.stops[stop] = Some(self.lanes[lane].remove(0));
         let mut steps = vec![Step::Sent { bus: id, lane, stop }];
         self.board(&mut steps);
         steps
+    }
+
+    /// The free stop that's been empty longest, starting with any not used
+    /// yet. The app is still showing the last few buses load and leave when
+    /// the next is sent; they leave in this order there too, so if any free
+    /// stop looks empty, this one does, and the bus needn't wait for it.
+    fn free_stop(&self) -> Option<usize> {
+        (0..self.stops.len())
+            .filter(|&s| self.stops[s].is_none())
+            .min_by_key(|s| self.vacated.iter().position(|v| v == s))
+    }
+
+    /// The same position whichever stop each bus is at, which makes no
+    /// difference to how it can be played.
+    pub(crate) fn position(&self) -> Yard {
+        let mut yard = self.clone();
+        yard.stops.sort_by_key(|s| s.as_ref().map(|b| b.id));
+        yard.vacated.clear();
+        yard
     }
 
     /// The queues take turns, a person at a time, till neither can go.
@@ -83,6 +108,7 @@ impl Yard {
                 steps.push(Step::Boarded { bus: id, queue, stop });
                 if bus.aboard >= SEATS {
                     self.stops[stop] = None;
+                    self.vacated.push(stop);
                     steps.push(Step::Left { bus: id, stop });
                 }
             }

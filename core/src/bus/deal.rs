@@ -109,7 +109,7 @@ pub fn solve(yard: &Yard) -> Option<Vec<usize>> {
         if yard.done() {
             return true;
         }
-        if yard.stuck() || dead.contains(yard) {
+        if yard.stuck() || dead.contains(&yard.position()) {
             return false;
         }
         for bus in yard.lanes.iter().filter_map(|l| l.first()) {
@@ -123,7 +123,7 @@ pub fn solve(yard: &Yard) -> Option<Vec<usize>> {
             }
             sent.pop();
         }
-        dead.insert(yard.clone());
+        dead.insert(yard.position());
         false
     }
     let mut sent = Vec::new();
