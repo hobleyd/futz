@@ -37,10 +37,10 @@ jobs:
   # whether it still builds on a clean machine, then runs the Swift tests
   # (view models against a fake, and the real engine through the typed service).
   build:
-    runs-on: xcode-27
+    runs-on: macos-26
     steps:
-      - name: Select Xcode 27.2
-        run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
+      - name: Select Xcode 26.6
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app && xcodebuild -version
       - uses: actions/checkout@v7
       # The dictionary (Collins words, so it's not in this repo): lexora's
       # copy, read with a read-only deploy key.
@@ -199,13 +199,14 @@ jobs:
   testflight:
     needs: [test, build]
     if: github.event_name != 'pull_request'
-    # App Store Connect rejects uploads not built with the iOS 27 SDK from
-    # April 2027 (ITMS-90725), so this runs on the xcode-27 image, pinned to
-    # the Xcode local builds use. Same as veyra and nightmail.
-    runs-on: xcode-27
+    # On macos-26, like the build above, because xcode-27 machines kept not
+    # turning up. It has to go back to xcode-27 (and Xcode 27) by April 2027,
+    # when App Store Connect starts rejecting uploads not built with the iOS
+    # 27 SDK (ITMS-90725).
+    runs-on: macos-26
     steps:
-      - name: Select Xcode 27.2
-        run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
+      - name: Select Xcode 26.6
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app && xcodebuild -version
       - uses: actions/checkout@v7
       # The dictionary (Collins words, so it's not in this repo): lexora's
       # copy, read with a read-only deploy key.
