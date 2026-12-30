@@ -1,5 +1,8 @@
 import SwiftUI
 
+private func fell(_ old: Int?, _ new: Int?) -> Bool { (new ?? 0) < (old ?? 0) }
+private func rose(_ old: Int?, _ new: Int?) -> Bool { (new ?? 0) > (old ?? 0) }
+
 /// Playing a cube: turn it, tap the arrows off it, and jump to a side from
 /// the row below.
 struct ArrowsGameView: View {
@@ -11,6 +14,17 @@ struct ArrowsGameView: View {
     @State private var confirmRestart = false
 
     var body: some View {
+        screen
+            .sensoryFeedback(.impact(weight: .light), trigger: store.game?.arrows.count, condition: fell)
+            .sensoryFeedback(.error, trigger: store.game?.misses, condition: rose)
+            .sensoryFeedback(.success, trigger: store.finished) { _, new in new }
+            .onChange(of: store.game?.misses) { old, new in
+                if rose(old, new) { AccessibilityNotification.Announcement("Blocked by another arrow").post() }
+            }
+    }
+
+    /// Apart from `body` because Xcode 26 can't type-check it all in one go.
+    private var screen: some View {
         Group {
             if let game = store.game {
                 content(game)
@@ -35,12 +49,6 @@ struct ArrowsGameView: View {
         .onDisappear { Task { await store.pauseClock() } }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { store.resumeClock() } else { Task { await store.pauseClock() } }
-        }
-        .sensoryFeedback(.impact(weight: .light), trigger: store.game?.arrows.count) { old, new in (new ?? 0) < (old ?? 0) }
-        .sensoryFeedback(.error, trigger: store.game?.misses) { old, new in (new ?? 0) > (old ?? 0) }
-        .sensoryFeedback(.success, trigger: store.finished) { _, new in new }
-        .onChange(of: store.game?.misses) { old, new in
-            if (new ?? 0) > (old ?? 0) { AccessibilityNotification.Announcement("Blocked by another arrow").post() }
         }
     }
 
