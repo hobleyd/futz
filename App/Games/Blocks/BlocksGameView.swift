@@ -345,6 +345,7 @@ private struct GameOverCard: View {
             }
             .buttonStyle(.plain)
             .padding(.top, 4) }
+            PastGamesLink(game: .blocks)
         }
         .foregroundStyle(ToyBox.ink)
         .padding(24)

@@ -631,3 +631,45 @@ fn beating_your_best_comes_with_the_answer() {
     assert!(long["record"]["detail"].as_str().unwrap().ends_with("stood for 4 weeks."), "{long}");
     assert!(core.take_record().is_none(), "told once");
 }
+
+#[test]
+fn past_results_are_there_to_graph_with_the_level_played_last() {
+    let core = core();
+    let past = |game: &str| call(&core, "history.results", json!({ "game": game }));
+    for game in ["sudoku", "anagram", "lab", "blocks", "hexes", "bus", "arrows"] {
+        assert_eq!(past(game), json!({ "latest": null, "levels": [] }), "{game}");
+    }
+    assert!(core.call("history.results", &json!({ "game": "chess" })).is_err());
+
+    // A real game's result.
+    let moves: Vec<Value> = [4, 0].iter().map(|&wasted| solve_a_rack(&core, wasted)["ok"]["game"]["moves"].clone()).collect();
+    let lab = past("lab");
+    let graph = &lab["levels"][0]["graphs"][0];
+    assert_eq!((&lab["latest"], &graph["name"], &graph["lower_is_better"]), (&lab["levels"][0]["id"], &json!("Moves"), &json!(true)));
+    let shown: Vec<f64> = graph["results"].as_array().unwrap().iter().map(|r| r["value"].as_f64().unwrap()).collect();
+    assert_eq!(shown, moves.iter().map(|m| m.as_f64().unwrap()).collect::<Vec<_>>(), "oldest first");
+    assert!(graph["results"][1]["at"].as_i64().unwrap() > 1_700_000_000);
+
+    let record = |game: &str, category: &str, value: f64| core.db().record_result(game, "", Some(category), value, 0).unwrap();
+    // Two measures of a cube, and an easier level played since a harder one.
+    record("arrows", "architect", 3.0);
+    record("arrows", "architect.time", 200.0);
+    record("arrows", "doodler", 0.0);
+    let arrows = past("arrows");
+    assert_eq!(arrows["latest"], "doodler");
+    assert_eq!(arrows["levels"][1]["graphs"][1]["results"][0]["text"], "3:20");
+    assert_eq!(arrows["levels"][0]["graphs"].as_array().unwrap().len(), 1, "no times, so no graph of them");
+
+    // Anagrams' scores were once kept with its puzzles, which score nothing now.
+    record("anagram", "len7", 30.0);
+    record("anagram", "len7", 0.0);
+    record("anagram", "len7-game", 45.0);
+    record("anagram", "len7-game", 0.0);
+    let graph = past("anagram")["levels"][0]["graphs"][0].clone();
+    let shown: Vec<f64> = graph["results"].as_array().unwrap().iter().map(|r| r["value"].as_f64().unwrap()).collect();
+    assert_eq!(shown, [30.0, 45.0, 0.0]);
+    assert_eq!(graph["best"]["text"], "45 points");
+
+    record("sudoku", "beyond", 900.0);
+    assert_eq!(past("sudoku")["levels"][0]["name"], "Beyond the rules");
+}

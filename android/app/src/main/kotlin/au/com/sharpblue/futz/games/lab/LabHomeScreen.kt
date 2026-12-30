@@ -12,6 +12,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import au.com.sharpblue.futz.core.*
+import au.com.sharpblue.futz.history.PastGame
+import au.com.sharpblue.futz.history.PastGamesRow
 import au.com.sharpblue.futz.home.Navigator
 import au.com.sharpblue.futz.home.Route
 
@@ -38,6 +40,7 @@ fun LabHomeScreen(store: LabStore, navigator: Navigator) {
                     Ic(Sym.play, 32, Lab.glow)
                 }
             }
+            PastGamesRow(PastGame.Lab)
             val catalog = store.catalog
             if (catalog == null) CircularProgressIndicator(Modifier.padding(16.dp))
             catalog?.levels?.forEach { entry ->

@@ -26,6 +26,8 @@ enum Route: Hashable {
     case busGame
     case arrows
     case arrowsGame
+    /// How your past games of one went.
+    case history(PastGame)
     /// Head to head: finding another phone, and picking a game.
     case match
     case matchGame
@@ -169,6 +171,8 @@ struct HomeView: View {
                     ArrowsHomeView(store: arrows, navigator: navigator)
                 case .arrowsGame:
                     ArrowsGameView(store: arrows)
+                case let .history(game):
+                    HistoryView(game: game, service: EngineHistoryService.shared)
                 case .match:
                     MatchLobbyView(match: match, navigator: navigator)
                 case .matchGame:

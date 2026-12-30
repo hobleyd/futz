@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import au.com.sharpblue.futz.core.LocalReduceMotion
 import au.com.sharpblue.futz.games.sudoku.RuleInfo
+import au.com.sharpblue.futz.history.PastGame
 
 sealed interface Route {
     data object Sudoku : Route
@@ -37,6 +38,8 @@ sealed interface Route {
     data object BusGame : Route
     data object Arrows : Route
     data object ArrowsGame : Route
+    /** How your past games of one went. */
+    data class History(val game: PastGame) : Route
     /** Head to head: finding another phone, and picking a game. */
     data object Match : Route
     data object MatchGame : Route

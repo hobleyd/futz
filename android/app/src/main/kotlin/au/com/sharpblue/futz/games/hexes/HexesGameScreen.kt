@@ -35,6 +35,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import au.com.sharpblue.futz.core.*
+import au.com.sharpblue.futz.history.PastGame
+import au.com.sharpblue.futz.history.PastGamesLink
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.abs
@@ -416,4 +418,5 @@ private fun OverCard(game: HexesGame, actions: Boolean, onAnother: () -> Unit, o
             FilledButton("Another Board", NightSky.starlight.a(0.9f), NightSky.midnight, onClick = onAnother)
             TintedButton("Done", NightSky.starlight, onClick = onDone)
         }
+        PastGamesLink(PastGame.Hexes)
     }

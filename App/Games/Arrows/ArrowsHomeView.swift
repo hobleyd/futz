@@ -33,6 +33,8 @@ struct ArrowsHomeView: View {
                     .buttonStyle(.plain)
                 }
 
+                PastGamesRow(game: .arrows)
+
                 if let catalog = store.catalog {
                     ForEach(catalog.levels) { entry in
                         Button { begin(entry.level) } label: { LevelRow(entry: entry).blueprintCard() }

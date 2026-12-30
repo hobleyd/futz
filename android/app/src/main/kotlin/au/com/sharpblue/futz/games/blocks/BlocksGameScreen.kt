@@ -36,6 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import au.com.sharpblue.futz.core.*
+import au.com.sharpblue.futz.history.PastGame
+import au.com.sharpblue.futz.history.PastGamesLink
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -284,5 +286,6 @@ private fun GameOverCard(game: BlocksGame, best: Int?, newBest: Boolean, actions
             Box(Modifier.press(onClick = onAgain).background(ToyBox.paint(4), CircleShape).padding(horizontal = 18.dp, vertical = 10.dp)) { Toy("Play Again", 18, Color.White) }
             Box(Modifier.press(onClick = onDone).border(1.dp, ToyBox.mapleDark, CircleShape).padding(horizontal = 18.dp, vertical = 10.dp)) { Toy("Done", 18, weight = FontWeight.Bold) }
         }
+        PastGamesLink(PastGame.Blocks)
     }
 }

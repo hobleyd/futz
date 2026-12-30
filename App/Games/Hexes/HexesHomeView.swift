@@ -28,6 +28,8 @@ struct HexesHomeView: View {
                     .buttonStyle(.plain)
                 }
 
+                PastGamesRow(game: .hexes)
+
                 if let catalog = store.catalog {
                     ForEach(catalog.levels) { entry in
                         Button { begin(entry.level) } label: { LevelRow(entry: entry).nightCard() }

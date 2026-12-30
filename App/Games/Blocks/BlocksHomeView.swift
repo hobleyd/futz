@@ -51,6 +51,8 @@ struct BlocksHomeView: View {
                     .toyCard()
                 }
 
+                PastGamesRow(game: .blocks)
+
                 rules
             }
             .padding()

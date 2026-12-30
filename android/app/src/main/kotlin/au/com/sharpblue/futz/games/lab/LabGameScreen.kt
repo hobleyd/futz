@@ -29,6 +29,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import au.com.sharpblue.futz.core.*
+import au.com.sharpblue.futz.history.PastGame
+import au.com.sharpblue.futz.history.PastGamesLink
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.min
@@ -274,4 +276,5 @@ private fun SolvedCard(game: LabGame, actions: Boolean, onAnother: () -> Unit, o
             FilledButton("Another Experiment", Lab.glow.a(0.85f), Color.Black, onClick = onAnother)
             TintedButton("Done", Lab.glow, onClick = onDone)
         }
+        PastGamesLink(PastGame.Lab)
     }

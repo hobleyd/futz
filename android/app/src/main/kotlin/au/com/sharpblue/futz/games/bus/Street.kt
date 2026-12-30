@@ -179,8 +179,8 @@ private fun Paving() = Canvas(Modifier.fillMaxSize()) {
 
 /** The high street: light, on paving, with a title bar to suit. */
 @Composable
-fun StreetScreen(onBack: () -> Unit, menu: List<MenuItem> = emptyList(), content: @Composable BoxScope.() -> Unit) =
-    GameScreen(false, Street.ink, Livery.of(0).color, { Paving() }, onBack, { Sign("Bus Stop", 20) }, menu, content = content)
+fun StreetScreen(onBack: () -> Unit, menu: List<MenuItem> = emptyList(), title: String = "Bus Stop", content: @Composable BoxScope.() -> Unit) =
+    GameScreen(false, Street.ink, Livery.of(0).color, { Paving() }, onBack, { Sign(title, 20) }, menu, content = content)
 
 /** A timetable card. */
 fun Modifier.streetCard(highlighted: Boolean = false): Modifier {

@@ -108,8 +108,8 @@ private fun ToyTable() = Canvas(Modifier.fillMaxSize()) {
 
 /** The playroom: light, on the table, with a title bar to suit. */
 @Composable
-fun ToyScreen(onBack: () -> Unit, menu: List<MenuItem> = emptyList(), content: @Composable BoxScope.() -> Unit) =
-    GameScreen(false, ToyBox.ink, ToyBox.paint(4), { ToyTable() }, onBack, { Toy("Toy Blocks", 19) }, menu, content = content)
+fun ToyScreen(onBack: () -> Unit, menu: List<MenuItem> = emptyList(), title: String = "Toy Blocks", content: @Composable BoxScope.() -> Unit) =
+    GameScreen(false, ToyBox.ink, ToyBox.paint(4), { ToyTable() }, onBack, { Toy(title, 19) }, menu, content = content)
 
 /** A maple card with a soft shadow. */
 fun Modifier.toyCard(highlighted: Boolean = false): Modifier {

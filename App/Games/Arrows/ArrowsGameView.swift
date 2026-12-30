@@ -144,6 +144,7 @@ struct ArrowsGameView: View {
                 .foregroundStyle(DrawingOffice.shade)
                 .disabled(store.busy)
             }
+            PastGamesLink(game: .arrows)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: 340)

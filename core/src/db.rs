@@ -35,6 +35,14 @@ pub struct Stats {
     pub clean: u32,
 }
 
+/// One result, `at` seconds since 1970.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Played {
+    pub id: i64,
+    pub value: f64,
+    pub at: i64,
+}
+
 fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
@@ -116,6 +124,17 @@ impl Db {
             }
         }
         Ok(best)
+    }
+
+    /// Every result under `category`, oldest first, and any but noughts under
+    /// `older`.
+    pub fn results(&self, game: &str, category: &str, older: Option<&str>) -> Result<Vec<Played>> {
+        let mut query = self.conn.prepare(
+            "SELECT id, seconds, finished_at FROM results
+             WHERE game = ?1 AND (category = ?2 OR (category = ?3 AND seconds > 0)) ORDER BY id",
+        )?;
+        let rows = query.query_map(params![game, category, older], |r| Ok(Played { id: r.get(0)?, value: r.get(1)?, at: r.get(2)? }))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
     /// Makes every result so far `days` older.

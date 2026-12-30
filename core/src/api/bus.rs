@@ -13,6 +13,7 @@
 //! under where it started, with the level it reached in `seconds` (higher is
 //! better).
 
+use super::history::{Level as Past, Source};
 use super::{arg, Core};
 use crate::bus::game::Game;
 use crate::bus::Start;
@@ -20,7 +21,7 @@ use crate::error::{Error, Result};
 use crate::records::Measure;
 use serde_json::{json, Value};
 
-const GAME: &str = "bus";
+pub(super) const GAME: &str = "bus";
 
 /// What a game's result is filed under: where it started. The first keeps
 /// the name from when every game started there.
@@ -42,6 +43,14 @@ pub fn handle(core: &Core, method: &str, args: &Value) -> Option<Result<Value>> 
         "abandon" => core.db().clear(GAME).map(|_| Value::Null),
         _ => Err(Error::new(format!("unknown method bus.{method}"))),
     })
+}
+
+/// Where its past results are.
+pub(super) fn history() -> Vec<Past> {
+    Start::ALL
+        .iter()
+        .map(|&start| Past { id: start.id().into(), name: start.info().name.into(), graphs: vec![Source::new(Measure::Level, category(start))] })
+        .collect()
 }
 
 impl Core {

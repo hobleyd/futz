@@ -16,6 +16,7 @@
 //! the cubes cleared `clean` are those without a miss). Its time is recorded
 //! too, under `<level>.time`, unless it was begun before cubes were timed.
 
+use super::history::{Level as Past, Source};
 use super::{arg, opt, Core};
 use crate::arrows::game::Game;
 use crate::arrows::Level;
@@ -23,7 +24,7 @@ use crate::error::{Error, Result};
 use crate::records::Measure;
 use serde_json::{json, Value};
 
-const GAME: &str = "arrows";
+pub(super) const GAME: &str = "arrows";
 
 pub fn handle(core: &Core, method: &str, args: &Value) -> Option<Result<Value>> {
     let method = method.strip_prefix("arrows.")?;
@@ -43,6 +44,18 @@ pub fn handle(core: &Core, method: &str, args: &Value) -> Option<Result<Value>> 
 
 fn time_category(level: Level) -> String {
     format!("{}.time", level.id())
+}
+
+/// Where its past results are.
+pub(super) fn history() -> Vec<Past> {
+    Level::ALL
+        .iter()
+        .map(|&level| Past {
+            id: level.id().into(),
+            name: level.name().into(),
+            graphs: vec![Source::new(Measure::Misses, level.id()), Source::new(Measure::Time, time_category(level))],
+        })
+        .collect()
 }
 
 impl Core {

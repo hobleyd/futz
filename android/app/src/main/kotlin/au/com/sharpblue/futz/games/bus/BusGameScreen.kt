@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import au.com.sharpblue.futz.core.*
+import au.com.sharpblue.futz.history.PastGame
+import au.com.sharpblue.futz.history.PastGamesLink
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -214,6 +216,7 @@ private fun GameOver(store: BusStore, scene: BusScene, onAgain: () -> Unit, onDo
             Box(Modifier.press(onClick = onAgain).background(Livery.of(0).color, button).padding(horizontal = 18.dp, vertical = 11.dp)) { Sign("Play Again", 18, Color.White) }
             Box(Modifier.press(onClick = onDone).border(1.dp, Street.ink.a(0.4f), button).padding(horizontal = 18.dp, vertical = 11.dp)) { Sign("Done", 18) }
         }
+        PastGamesLink(PastGame.Bus)
     }
 }
 

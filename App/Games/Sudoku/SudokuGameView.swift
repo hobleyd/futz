@@ -277,6 +277,7 @@ private struct SolvedCard: View {
                 }
             }
             .padding(.top, 4)
+            PastGamesLink(game: .sudoku)
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)

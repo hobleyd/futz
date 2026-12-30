@@ -62,7 +62,8 @@ struct LabGameView: View {
     // MARK: The pour
 
     private func animatePour() async {
-        guard let pour = store.lastPour else { return }
+        // Not again when the screen comes back.
+        guard let pour = store.lastPour, stage?.id != pour.id else { return }
         if reduceMotion {
             withAnimation(.easeInOut(duration: 0.3)) { stage = (pour.id, .returning) }
             return
@@ -457,6 +458,7 @@ private struct SolvedCard: View {
                 }
                 .padding(.top, 4)
             }
+            PastGamesLink(game: .lab)
         }
         .frame(maxWidth: .infinity)
         .padding()

@@ -43,6 +43,8 @@ struct LabHomeView: View {
                         .buttonStyle(.plain)
                     }
 
+                    PastGamesRow(game: .lab)
+
                     if let catalog = store.catalog {
                         ForEach(catalog.levels) { entry in
                             Button { begin(entry.level) } label: { LevelRow(entry: entry).labPanel() }

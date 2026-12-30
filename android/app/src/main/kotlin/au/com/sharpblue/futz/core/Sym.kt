@@ -47,7 +47,7 @@ object Sym {
     val bin = I.DeleteForever; val puzzle = I.Extension; val across = I.SwapHoriz; val times = I.Close; val boxed = I.DisabledByDefault
     val tap = I.TouchApp; val gather = I.CloseFullscreen; val wand = I.AutoFixHigh; val stop = I.Report; val chequered = I.SportsScore
     val check = I.Check; val turn = M.CallMissedOutgoing; val rotate = I._3dRotation; val trophy = I.EmojiEvents; val equal = I.DragHandle
-    val phone = I.Smartphone; val account = I.AccountCircle; val alert = I.Error; val arrowDown = I.ArrowDropDown
+    val phone = I.Smartphone; val account = I.AccountCircle; val alert = I.Error; val arrowDown = I.ArrowDropDown; val chart = I.Timeline
 
     private val paths = HashMap<ImageVector, Path>()
 

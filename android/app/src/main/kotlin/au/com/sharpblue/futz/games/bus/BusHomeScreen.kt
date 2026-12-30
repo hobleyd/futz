@@ -10,6 +10,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import au.com.sharpblue.futz.core.*
+import au.com.sharpblue.futz.history.PastGame
+import au.com.sharpblue.futz.history.PastGamesRow
 import au.com.sharpblue.futz.home.Navigator
 import au.com.sharpblue.futz.home.Route
 
@@ -37,6 +39,7 @@ fun BusHomeScreen(store: BusStore, navigator: Navigator) {
                     Ic(Sym.play, 38, Livery.of(0).color)
                 }
             }
+            PastGamesRow(PastGame.Bus)
             val catalog = store.catalog
             if (catalog == null) CircularProgressIndicator(Modifier.padding(16.dp))
             catalog?.starts?.forEach { entry -> StartRow(entry) { if (store.inProgress != null) pending = entry.start else start(entry.start) } }

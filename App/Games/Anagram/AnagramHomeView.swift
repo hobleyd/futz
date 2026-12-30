@@ -45,6 +45,8 @@ struct AnagramHomeView: View {
                     .buttonStyle(.plain)
                 }
 
+                PastGamesRow(game: .anagram)
+
                 VStack(alignment: .leading, spacing: 8) {
                     SectionTitle("The card catalogue")
                     if let catalog = store.catalog {

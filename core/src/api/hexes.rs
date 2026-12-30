@@ -14,6 +14,7 @@
 //! `seconds` (higher is better); an emptied board is also recorded under
 //! `<level>.cleared` with its moves in `seconds` (lower is better).
 
+use super::history::{Level as Past, Source};
 use super::{arg, Core};
 use crate::error::{Error, Result};
 use crate::hexes::game::Game;
@@ -21,7 +22,7 @@ use crate::hexes::Level;
 use crate::records::Measure;
 use serde_json::{json, Value};
 
-const GAME: &str = "hexes";
+pub(super) const GAME: &str = "hexes";
 /// Boards to deal looking for one not dealt before.
 const DEAL_TRIES: usize = 20;
 
@@ -48,6 +49,18 @@ pub fn handle(core: &Core, method: &str, args: &Value) -> Option<Result<Value>> 
 
 fn cleared_category(level: Level) -> String {
     format!("{}.cleared", level.id())
+}
+
+/// Where its past results are.
+pub(super) fn history() -> Vec<Past> {
+    Level::ALL
+        .iter()
+        .map(|&level| Past {
+            id: level.id().into(),
+            name: level.name().into(),
+            graphs: vec![Source::new(Measure::Score, level.id()), Source::new(Measure::Moves, cleared_category(level))],
+        })
+        .collect()
 }
 
 impl Core {

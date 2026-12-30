@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import au.com.sharpblue.futz.core.*
+import au.com.sharpblue.futz.history.PastGame
+import au.com.sharpblue.futz.history.PastGamesRow
 import au.com.sharpblue.futz.home.Navigator
 import au.com.sharpblue.futz.home.Route
 
@@ -53,6 +55,7 @@ fun BlocksHomeScreen(store: BlocksStore, navigator: Navigator) {
                     Stat("Played", "${catalog.played}")
                 }
             }
+            PastGamesRow(PastGame.Blocks)
             Column(Modifier.fillMaxWidth().toyCard(), Arrangement.spacedBy(10.dp)) {
                 Toy("How to play", 17)
                 val tint = ToyBox.paint(0)

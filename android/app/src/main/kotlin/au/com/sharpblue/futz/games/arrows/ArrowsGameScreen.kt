@@ -26,6 +26,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import au.com.sharpblue.futz.core.*
+import au.com.sharpblue.futz.history.PastGame
+import au.com.sharpblue.futz.history.PastGamesLink
 import kotlinx.coroutines.delay
 
 /** Playing a cube: turn it, tap the arrows off it, and jump to a side from the row below. */
@@ -118,4 +120,5 @@ private fun Cleared(game: ArrowsGame, busy: Boolean, onDone: () -> Unit, onAnoth
             TintedButton("Done", DrawingOffice.line, onClick = onDone)
             FilledButton("Another", DrawingOffice.highlighter, DrawingOffice.shade, enabled = !busy, onClick = onAnother)
         }
+        PastGamesLink(PastGame.Arrows)
     }

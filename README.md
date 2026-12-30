@@ -8,6 +8,10 @@ time (Sudoku, Arrows). The more you beat it by, or the longer it had stood, the 
 as good again, or three months, gets the lot. Your first result has nothing to beat, and matches
 don't count. With Reduce Motion on (or Android's animations off) it's just the announcement.
 
+**See how you're getting on**: Past games, on each game's front page and when a game's over, graphs
+your last 50 results at a level, with the latest highlighted and a line at your best. It opens on the level you played last. Hexes has a graph of scores and one of moves, and
+Arrows one of misses and one of times. Matches aren't in it.
+
 ## Sudoku
 
 - **Puzzles sorted by the rule they need.** Futz solves every puzzle the way a person does,
@@ -269,13 +273,14 @@ don't count. With Reduce Motion on (or Android's animations off) it's just the a
       Games/Hexes/      Hexes: service, store, views, the gem tiles and the night sky
       Games/Bus/        Bus Stop: service, store, views, the buses and how they drive, the people
       Games/Arrows/     Arrows: service, store, views, the cube (geometry, turning, drawing)
+      History/          a game's past results on a graph, in that game's own look
       Match/            Head to Head: finding phones (Network framework), the
                         messages, who won, the lobby and the match bar
     Tests/              XCTest: the store against a fake, the real engine's contract
     android/app/src/
       main/kotlin/…/futz/
         core/           Engine (the JNI), fonts, the fireworks, and what the screens share
-        home/ games/ match/   as in App/, file for file where it can be
+        home/ games/ history/ match/   as in App/, file for file where it can be
       test/             the stores against fakes, the real engine's contract, whole matches
       androidTest/      what needs a phone: Bonjour, and reading a printed puzzle
     tools/              icon, install to a phone or tablet, simulator
@@ -340,6 +345,9 @@ Add `core/src/<game>/` and `core/src/api/<game>.rs` (methods prefixed `<game>.`,
 and routes in `App/Home/HomeView.swift`. For Android, the same under
 `android/app/src/main/kotlin/au/com/sharpblue/futz/games/`, with its routes in `home/Navigator.kt`,
 `home/HomeScreen.kt` and `MainActivity.kt`.
+
+For its past games to be graphed, give the engine module a `history()` and add it to
+`core/src/api/history.rs`, `PastGame` and its look (`History/`, in both apps).
 
 To have a beaten best celebrated, record results with `Core::finish`, and put `.theEnd()` (in
 Kotlin, `TheEnd()`) on what the game shows when it's over.

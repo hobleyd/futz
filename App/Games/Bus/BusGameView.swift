@@ -161,6 +161,7 @@ struct BusGameView: View {
             .font(Street.font(18))
             .buttonStyle(.plain)
             .padding(.top, 4)
+            PastGamesLink(game: .bus)
         }
         .foregroundStyle(Street.ink)
         .padding(22)

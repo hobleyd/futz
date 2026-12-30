@@ -17,6 +17,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import au.com.sharpblue.futz.core.*
+import au.com.sharpblue.futz.history.PastGame
+import au.com.sharpblue.futz.history.PastGamesRow
 import au.com.sharpblue.futz.home.Navigator
 import au.com.sharpblue.futz.home.Route
 
@@ -54,6 +56,7 @@ fun SudokuHomeScreen(store: SudokuStore, navigator: Navigator) {
                     Ic(Sym.chevronRight, 20, Chalk.white.a(0.4f))
                 }
             }
+            PastGamesRow(PastGame.Sudoku)
             val catalog = store.catalog
             if (catalog == null) CircularProgressIndicator(color = Chalk.yellow)
             catalog?.tiers?.forEachIndexed { n, tier ->

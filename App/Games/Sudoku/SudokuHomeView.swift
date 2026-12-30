@@ -59,6 +59,14 @@ struct SudokuHomeView: View {
                     .font(Chalk.font(13, weight: .light))
             }
 
+            Section {
+                NavigationLink(value: Route.history(.sudoku)) {
+                    Label("Past games", systemImage: "chart.xyaxis.line")
+                        .font(Chalk.font(17))
+                }
+                .listRowBackground(Chalk.white.opacity(0.06))
+            }
+
             if let catalog = store.catalog {
                 ForEach(catalog.tiers) { tier in
                     Section {

@@ -24,6 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import au.com.sharpblue.futz.core.*
+import au.com.sharpblue.futz.history.PastGame
+import au.com.sharpblue.futz.history.PastGamesLink
 import kotlinx.coroutines.delay
 
 /** Playing a puzzle: the board, the hint card, the controls and the pad. */
@@ -179,6 +181,7 @@ private fun SolvedCard(game: SudokuGame, onAnother: (() -> Unit)?, onDone: (() -
             if (onAnother != null) game.technique?.let { ChalkButton("Another ${it.name}", Modifier.weight(1f, fill = false), onClick = onAnother) }
             onDone?.let { ChalkButton("Done", prominent = false, onClick = it) }
         }
+        PastGamesLink(PastGame.Sudoku)
     }
 
 /** "Hidden Single ×24 · Pointing ×3 · X-Wing ×1". */

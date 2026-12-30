@@ -636,6 +636,7 @@ private struct FinishedCard: View {
                 }
                 .padding(.top, 6)
             }
+            PastGamesLink(game: .anagram)
         }
         .frame(maxWidth: .infinity)
         .padding()

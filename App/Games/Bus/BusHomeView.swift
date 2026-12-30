@@ -28,6 +28,8 @@ struct BusHomeView: View {
                     .buttonStyle(.plain)
                 }
 
+                PastGamesRow(game: .bus)
+
                 if let catalog = store.catalog {
                     ForEach(catalog.starts) { entry in
                         Button { begin(entry.start) } label: { StartRow(entry: entry).streetCard() }

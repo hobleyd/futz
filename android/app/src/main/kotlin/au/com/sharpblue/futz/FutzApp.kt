@@ -24,6 +24,7 @@ import au.com.sharpblue.futz.games.lab.EngineLabService
 import au.com.sharpblue.futz.games.lab.LabStore
 import au.com.sharpblue.futz.games.sudoku.EngineSudokuService
 import au.com.sharpblue.futz.games.sudoku.SudokuStore
+import au.com.sharpblue.futz.history.EngineHistoryService
 import au.com.sharpblue.futz.home.Navigator
 import au.com.sharpblue.futz.home.Route
 import au.com.sharpblue.futz.match.MatchCoordinator
@@ -54,6 +55,8 @@ class Stores(app: Application) {
     val hexes = HexesStore(EngineHexesService(engine))
     val bus = BusStore(EngineBusService(engine))
     val arrows = ArrowsStore(EngineArrowsService(engine))
+
+    val history = EngineHistoryService(engine)
 
     /** Matches run on an engine of their own: its own saves and stats, apart from your own games'. */
     val match = MatchCoordinator(Engine(folder.resolve("Match")), dictionary::path,

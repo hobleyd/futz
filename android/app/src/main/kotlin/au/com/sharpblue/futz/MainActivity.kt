@@ -38,6 +38,8 @@ import au.com.sharpblue.futz.games.sudoku.EnterPuzzleScreen
 import au.com.sharpblue.futz.games.sudoku.RuleScreen
 import au.com.sharpblue.futz.games.sudoku.SudokuGameScreen
 import au.com.sharpblue.futz.games.sudoku.SudokuHomeScreen
+import au.com.sharpblue.futz.history.HistoryScreen
+import au.com.sharpblue.futz.history.LocalNavigator
 import au.com.sharpblue.futz.home.DebugLaunch
 import au.com.sharpblue.futz.home.HomeScreen
 import au.com.sharpblue.futz.home.NavigationStack
@@ -57,7 +59,7 @@ class MainActivity : ComponentActivity() {
         val stores = (application as FutzApp).stores
         if (savedInstanceState == null) DebugLaunch.begin(intent, stores)
         setContent {
-            CompositionLocalProvider(LocalReduceMotion provides still) {
+            CompositionLocalProvider(LocalReduceMotion provides still, LocalNavigator provides stores.navigator) {
                 MaterialTheme(darkColorScheme(primary = Workshop.flame)) { Futz(stores) }
             }
         }
@@ -119,6 +121,7 @@ class MainActivity : ComponentActivity() {
             Route.BusGame -> BusGameScreen(stores.bus, back)
             Route.Arrows -> ArrowsHomeScreen(stores.arrows, navigator)
             Route.ArrowsGame -> ArrowsGameScreen(stores.arrows, back)
+            is Route.History -> HistoryScreen(route.game, stores.history, back)
             Route.Match -> MatchLobbyScreen(stores.match, navigator)
             Route.MatchGame -> MatchGameScreen(stores.match, navigator)
         }

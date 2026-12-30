@@ -8,6 +8,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import au.com.sharpblue.futz.core.*
+import au.com.sharpblue.futz.history.PastGame
+import au.com.sharpblue.futz.history.PastGamesRow
 import au.com.sharpblue.futz.home.Navigator
 import au.com.sharpblue.futz.home.Route
 
@@ -33,6 +35,7 @@ fun ArrowsHomeScreen(store: ArrowsStore, navigator: Navigator) {
                     Ic(Sym.play, 32, DrawingOffice.highlighter)
                 }
             }
+            PastGamesRow(PastGame.Arrows)
             val catalog = store.catalog
             if (catalog == null) CircularProgressIndicator(Modifier.padding(16.dp))
             catalog?.levels?.forEach { entry -> LevelRow(entry) { if (store.inProgress != null) pending = entry.level else start(entry.level) } }

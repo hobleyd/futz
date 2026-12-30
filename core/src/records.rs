@@ -41,6 +41,16 @@ impl Measure {
         matches!(self, Measure::Score | Measure::Level)
     }
 
+    pub fn name(self) -> &'static str {
+        match self {
+            Measure::Score => "Score",
+            Measure::Level => "Level",
+            Measure::Moves => "Moves",
+            Measure::Misses => "Misses",
+            Measure::Time => "Time",
+        }
+    }
+
     fn title(self) -> &'static str {
         match self {
             Measure::Score => "New high score",
@@ -51,7 +61,15 @@ impl Measure {
         }
     }
 
-    fn show(self, value: f64) -> String {
+    /// As short as it goes, for up the side of a graph.
+    pub fn mark(self, value: f64) -> String {
+        match self {
+            Measure::Time => self.show(value),
+            _ => (value as i64).to_string(),
+        }
+    }
+
+    pub fn show(self, value: f64) -> String {
         let n = value as i64;
         match self {
             Measure::Score => count(n, "point"),

@@ -12,13 +12,14 @@
 //! A finished game is recorded and its save cleared; its result keeps the
 //! score in `seconds` (higher is better).
 
+use super::history::{Level as Past, Source};
 use super::{arg, opt, Core};
 use crate::blocks::game::Game;
 use crate::error::{Error, Result};
 use crate::records::Measure;
 use serde_json::{json, Value};
 
-const GAME: &str = "blocks";
+pub(super) const GAME: &str = "blocks";
 const CATEGORY: &str = "classic";
 
 pub fn handle(core: &Core, method: &str, args: &Value) -> Option<Result<Value>> {
@@ -31,6 +32,11 @@ pub fn handle(core: &Core, method: &str, args: &Value) -> Option<Result<Value>> 
         "abandon" => core.db().clear(GAME).map(|_| Value::Null),
         _ => Err(Error::new(format!("unknown method blocks.{method}"))),
     })
+}
+
+/// Where its past results are.
+pub(super) fn history() -> Vec<Past> {
+    vec![Past { id: GAME.into(), name: "Toy Blocks".into(), graphs: vec![Source::new(Measure::Score, CATEGORY)] }]
 }
 
 impl Core {

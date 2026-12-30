@@ -10,6 +10,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
 import au.com.sharpblue.futz.core.*
+import au.com.sharpblue.futz.history.PastGame
+import au.com.sharpblue.futz.history.PastGamesRow
 import au.com.sharpblue.futz.home.Navigator
 import au.com.sharpblue.futz.home.Route
 import kotlin.math.PI
@@ -41,6 +43,7 @@ fun HexesHomeScreen(store: HexesStore, navigator: Navigator) {
                     Ic(Sym.play, 32, NightSky.moon)
                 }
             }
+            PastGamesRow(PastGame.Hexes)
             val catalog = store.catalog
             if (catalog == null) CircularProgressIndicator(Modifier.padding(16.dp))
             catalog?.levels?.forEach { entry -> LevelRow(entry) { if (store.inProgress != null) pending = entry.level else start(entry.level) } }

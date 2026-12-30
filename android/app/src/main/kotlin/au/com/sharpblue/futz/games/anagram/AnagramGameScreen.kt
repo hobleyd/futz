@@ -24,6 +24,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import au.com.sharpblue.futz.core.*
+import au.com.sharpblue.futz.history.PastGame
+import au.com.sharpblue.futz.history.PastGamesLink
 import au.com.sharpblue.futz.home.DebugLaunch
 import kotlinx.coroutines.delay
 
@@ -319,4 +321,5 @@ private fun FinishedCard(game: AnagramGame, onAnother: () -> Unit, onDone: () ->
             if (game.source == "dealt") LibraryButton("Another ${game.letters.length} Letters", onClick = onAnother)
             LibraryButton("Done", prominent = false, onClick = onDone)
         }
+        PastGamesLink(PastGame.Anagram)
     }

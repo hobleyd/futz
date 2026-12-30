@@ -33,6 +33,7 @@
 //! or not); a completed one stays saved until `next` replaces it. Giving up
 //! records the game's score and clears its save; the call still returns it.
 
+use super::history::{Level as Past, Source as Kept};
 use super::{arg, opt, Core};
 use crate::anagram::crossword::Limits;
 use crate::anagram::dictionary::Dictionary;
@@ -44,7 +45,9 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-const GAME: &str = "anagram";
+pub(super) const GAME: &str = "anagram";
+/// Where puzzles of your own letters are recorded.
+const OWN: &str = "own";
 /// The lengths offered on the front page.
 const LENGTHS: std::ops::RangeInclusive<usize> = 4..=10;
 /// How many random words to try for one not dealt before.
@@ -72,13 +75,26 @@ pub fn handle(core: &Core, method: &str, args: &Value) -> Option<Result<Value>> 
 fn category(game: &Game) -> String {
     match game.source {
         Source::Dealt => format!("len{}", game.letters.len()),
-        Source::Entered => "own".into(),
+        Source::Entered => OWN.into(),
     }
 }
 
 /// Where a game's score is recorded, by the category of its last puzzle.
 fn game_category(category: &str) -> String {
     format!("{category}-game")
+}
+
+/// Where its past results are.
+pub(super) fn history() -> Vec<Past> {
+    LENGTHS
+        .map(|n| (format!("len{n}"), format!("{n} letters")))
+        .chain([(OWN.into(), "Your own letters".into())])
+        .map(|(id, name)| Past {
+            graphs: vec![Kept { older: Some(id.clone()), ..Kept::new(Measure::Score, game_category(&id)) }],
+            id,
+            name,
+        })
+        .collect()
 }
 
 impl Core {

@@ -31,6 +31,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import au.com.sharpblue.futz.core.*
+import au.com.sharpblue.futz.history.PastGame
+import au.com.sharpblue.futz.history.PastGamesRow
 import au.com.sharpblue.futz.home.Navigator
 import au.com.sharpblue.futz.home.Route
 
@@ -78,6 +80,7 @@ fun AnagramHomeScreen(store: AnagramStore, navigator: Navigator) {
                         navigator.open(Route.AnagramGame)
                     }
                 }
+                PastGamesRow(PastGame.Anagram)
                 Part("The card catalogue", "Open a drawer for the letters of a word that long, mixed up. Fill in the crossword of the words they make to finish; a word that's not in it scores double.") {
                     val catalog = store.catalog
                     if (catalog == null) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(16.dp), Library.mahogany)

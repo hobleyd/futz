@@ -590,6 +590,7 @@ private struct OverCard: View {
                 }
                 .padding(.top, 4)
             }
+            PastGamesLink(game: .hexes)
         }
         .foregroundStyle(NightSky.starlight)
         .frame(maxWidth: .infinity)

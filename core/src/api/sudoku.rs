@@ -17,6 +17,7 @@
 //! Every call on the game takes an optional `elapsed` (seconds played), which
 //! is saved with it. Calls on the game return its new view.
 
+use super::history::{Level as Past, Source as Kept};
 use super::{arg, opt, Core};
 use crate::error::{Error, Result};
 use crate::records::Measure;
@@ -30,7 +31,9 @@ use crate::sudoku::{self as su};
 use serde_json::{json, Value};
 use std::time::Duration;
 
-const GAME: &str = "sudoku";
+pub(super) const GAME: &str = "sudoku";
+/// Where puzzles these rules can't finish are recorded.
+const BEYOND: &str = "beyond";
 /// How long `sudoku.new` tries to make a fresh puzzle once the bank's run out.
 const GENERATE_BUDGET: Duration = Duration::from_secs(3);
 
@@ -62,7 +65,17 @@ fn view(game: &Game) -> Value {
 }
 
 fn category(game: &Game) -> &'static str {
-    game.technique.map_or("beyond", Technique::id)
+    game.technique.map_or(BEYOND, Technique::id)
+}
+
+/// Where its past results are.
+pub(super) fn history() -> Vec<Past> {
+    Technique::ALL
+        .iter()
+        .map(|t| (t.id(), t.name()))
+        .chain([(BEYOND, "Beyond the rules")])
+        .map(|(id, name)| Past { id: id.into(), name: name.into(), graphs: vec![Kept::new(Measure::Time, id)] })
+        .collect()
 }
 
 impl Core {
