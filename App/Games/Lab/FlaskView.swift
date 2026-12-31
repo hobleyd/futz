@@ -35,15 +35,6 @@ struct FlaskView: View {
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     .padding(.bottom, glass)
 
-                if complete && !reduceMotion, let top = layers.last {
-                    Bubbles(color: Reagent.of(top).color)
-                        .frame(width: inner, height: layerHeight * CGFloat(capacity))
-                        .clipShape(FlaskBody())
-                        .frame(maxHeight: .infinity, alignment: .bottom)
-                        .padding(.bottom, glass)
-                        .allowsHitTesting(false)
-                }
-
                 // A streak of light down the glass.
                 Capsule()
                     .fill(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom))
@@ -67,6 +58,18 @@ struct FlaskView: View {
                 }
             }
             .shadow(color: glow, radius: selected || complete || hinted ? 12 : 0)
+            // Over the glow, not in it: a glow is slow to draw, and would be drawn
+            // again each time a bubble moved.
+            .overlay(alignment: .top) {
+                if complete && !reduceMotion, let top = layers.last {
+                    Bubbles(color: Reagent.of(top).color)
+                        .frame(width: inner, height: layerHeight * CGFloat(capacity))
+                        .clipShape(FlaskBody())
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, glass)
+                        .allowsHitTesting(false)
+                }
+            }
         }
     }
 
@@ -178,9 +181,8 @@ private struct Bubbles: View {
     let color: Color
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
+        Ambient(rate: 15) { t in
             Canvas { context, size in
-                let t = timeline.date.timeIntervalSinceReferenceDate
                 for k in 0..<7 {
                     let seed = Double(k) * 0.618
                     let phase = (t * (0.22 + seed.truncatingRemainder(dividingBy: 0.15)) + seed).truncatingRemainder(dividingBy: 1)

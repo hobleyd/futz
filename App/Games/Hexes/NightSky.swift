@@ -99,8 +99,6 @@ struct HexTile: View {
 /// The night: deep blue overhead, plum at the horizon, a moon, and stars
 /// that twinkle (holding still with Reduce Motion on).
 struct NightSkyBackground: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
         ZStack {
             LinearGradient(colors: [NightSky.midnight, NightSky.dusk, NightSky.horizon], startPoint: .top, endPoint: .bottom)
@@ -113,9 +111,10 @@ struct NightSkyBackground: View {
                     // Clear of the toolbar and the score: between them and the board.
                     .position(x: geo.size.width - 44, y: geo.size.height * 0.27)
             }
-            TimelineView(.animation(minimumInterval: 1 / 20, paused: reduceMotion)) { context in
+            // They twinkle slowly, so it doesn't take many.
+            Ambient(rate: 8) { time in
                 Canvas { gc, size in
-                    drawStars(gc, size: size, t: reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate)
+                    drawStars(gc, size: size, t: time)
                 }
             }
         }

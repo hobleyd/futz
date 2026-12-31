@@ -65,7 +65,7 @@ fun FlaskView(layers: List<Int>, capacity: Int, selected: Boolean, hinted: Boole
     }
     val cork = remember { Animatable(if (complete) 1f else 0f) }
     LaunchedEffect(complete) { if (complete) cork.animateTo(1f, tween(350)) else cork.snapTo(0f) }
-    val time by frameClock(complete && !still)
+    val time by ambientClock(15, complete)
 
     val top = layers.lastOrNull()?.let { Reagent.of(it).color }
     val outline = if (selected) Lab.glow else if (hinted) Lab.yellow else Color.White.a(0.55f)

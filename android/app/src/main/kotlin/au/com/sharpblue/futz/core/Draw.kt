@@ -24,6 +24,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
 fun rgb(red: Double, green: Double, blue: Double) = Color(red.toFloat(), green.toFloat(), blue.toFloat())
@@ -76,6 +77,35 @@ fun hexagon(center: Offset, size: Size): Path = Path().apply {
 }
 
 val HexagonShape: Shape = GenericShape { size, _ -> addPath(hexagon(Offset(size.width / 2, size.height / 2), size)) }
+
+/**
+ * The time, for moving a background along: embers, stars, bubbles. It's on all
+ * the time you're playing, so it changes only `rate` times a second, or the
+ * phone gets hot, and at the same moments for everything with the same rate.
+ * It stops with animations off, and while the phone's to be spared. Read it as
+ * you draw, so only the drawing's done again.
+ */
+@Composable
+fun ambientClock(rate: Int, running: Boolean = true): State<Double> {
+    val still = LocalReduceMotion.current
+    val move = running && !still && !LocalResting.current
+    val time = remember { mutableDoubleStateOf(if (still) 0.0 else now()) }
+    LaunchedEffect(move, still) {
+        if (still) time.doubleValue = 0.0
+        while (move && isActive) {
+            delay(untilNext(System.nanoTime(), rate))
+            // No frames come while the app's out of sight, so nor do these.
+            withFrameNanos { time.doubleValue = now() }
+        }
+    }
+    return time
+}
+
+/** Milliseconds from `nanos` until the next moment something drawn `rate` times a second is due. */
+fun untilNext(nanos: Long, rate: Int): Long {
+    val step = 1_000_000_000L / rate
+    return (step - nanos.mod(step)) / 1_000_000 + 1
+}
 
 /** The time, a frame at a time, while `running`. Read it as you draw, so only the drawing's done again. */
 @Composable

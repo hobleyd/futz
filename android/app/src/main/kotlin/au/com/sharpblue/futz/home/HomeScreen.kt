@@ -1,10 +1,8 @@
 package au.com.sharpblue.futz.home
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -14,7 +12,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import au.com.sharpblue.futz.BuildConfig
 import au.com.sharpblue.futz.Stores
 import au.com.sharpblue.futz.core.*
+import kotlinx.coroutines.delay
 
 /** A game on the home screen. */
 private class GameEntry(val route: Route, val name: String, val blurb: String, val icon: ImageVector, val tint: Color, val badge: String?)
@@ -101,12 +102,18 @@ fun HomeScreen(stores: Stores, navigator: Navigator) {
 @Composable
 private fun Header() = Column(Modifier.fillMaxWidth().padding(top = 24.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
     val still = LocalReduceMotion.current
-    val turn by rememberInfiniteTransition("hourglass").animateFloat(0f, 360f, infiniteRepeatable(keyframes {
-        durationMillis = 5000
-        0f at 0
-        360f at 1100 using LinearEasing
-    }), "turn")
-    Ic(Sym.hourglass, 30, Workshop.brass, Modifier.graphicsLayer { rotationZ = if (still) 0f else turn })
+    val turn = remember { Animatable(0f) }
+    // Between turns nothing moves, so nothing's drawn.
+    val turning = !still && !LocalResting.current
+    LaunchedEffect(turning) {
+        turn.snapTo(0f)
+        while (turning) {
+            turn.snapTo(0f)
+            turn.animateTo(360f, tween(1100, easing = LinearEasing))
+            delay(3900)
+        }
+    }
+    Ic(Sym.hourglass, 30, Workshop.brass, Modifier.graphicsLayer { rotationZ = if (still) 0f else turn.value })
     BasicText("Futz", Modifier.semantics { heading() }, TextStyle(
         brush = vertical(Workshop.ash, Workshop.flame), fontSize = 64.sp, lineHeight = 76.sp, fontFamily = Fonts.didone, fontWeight = FontWeight.Bold,
         shadow = Shadow(Workshop.ember.a(0.45f), blurRadius = 14 * 2 * LocalDensity.current.density)))

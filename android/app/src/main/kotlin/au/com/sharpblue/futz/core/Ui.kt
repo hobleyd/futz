@@ -49,6 +49,9 @@ import androidx.core.view.WindowCompat
 /** Animations are turned off in the phone's settings. */
 val LocalReduceMotion = staticCompositionLocalOf { false }
 
+/** The battery saver's on, or the phone's hot, so backgrounds hold still. */
+val LocalResting = staticCompositionLocalOf { false }
+
 /**
  * Playing a match against another phone: the bar to show above the game. A
  * game's screen then leaves out starting another game, giving up and leaving

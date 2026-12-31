@@ -91,11 +91,11 @@ fun DrawScope.hexTile(colour: Int, center: Offset, radius: Float, thickness: Flo
  */
 @Composable
 private fun NightSkyBackground() {
-    val still = LocalReduceMotion.current
-    val time by frameClock(!still)
+    // They twinkle slowly, so it doesn't take many.
+    val time by ambientClock(8)
     Canvas(Modifier.fillMaxSize()) {
         drawRect(Brush.verticalGradient(listOf(NightSky.midnight, NightSky.dusk, NightSky.horizon)))
-        val t = if (still) 0.0 else time
+        val t = time
         val (w, h) = size.width / density to size.height / density
         inDp {
             // Clear of the title and the score: between them and the board.

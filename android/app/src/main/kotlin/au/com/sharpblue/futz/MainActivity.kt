@@ -1,8 +1,13 @@
 package au.com.sharpblue.futz
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -20,6 +25,7 @@ import au.com.sharpblue.futz.core.Alert
 import au.com.sharpblue.futz.core.Celebration
 import au.com.sharpblue.futz.core.CelebrationOverlay
 import au.com.sharpblue.futz.core.LocalReduceMotion
+import au.com.sharpblue.futz.core.LocalResting
 import au.com.sharpblue.futz.core.OnChange
 import au.com.sharpblue.futz.core.go
 import au.com.sharpblue.futz.games.anagram.AnagramGameScreen
@@ -52,6 +58,14 @@ class MainActivity : ComponentActivity() {
     /** Animations are turned off in the phone's settings. */
     private var still by mutableStateOf(false)
 
+    /** The battery saver's on, or the phone's hot. */
+    private var resting by mutableStateOf(false)
+    private val power by lazy { getSystemService(PowerManager::class.java) }
+    private val saverChanged = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = checkPower()
+    }
+    private val heatChanged by lazy { PowerManager.OnThermalStatusChangedListener { checkPower() } }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -59,10 +73,27 @@ class MainActivity : ComponentActivity() {
         val stores = (application as FutzApp).stores
         if (savedInstanceState == null) DebugLaunch.begin(intent, stores)
         setContent {
-            CompositionLocalProvider(LocalReduceMotion provides still, LocalNavigator provides stores.navigator) {
+            CompositionLocalProvider(LocalReduceMotion provides still, LocalResting provides resting, LocalNavigator provides stores.navigator) {
                 MaterialTheme(darkColorScheme(primary = Workshop.flame)) { Futz(stores) }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        registerReceiver(saverChanged, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+        power.addThermalStatusListener(mainExecutor, heatChanged)
+        checkPower()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        unregisterReceiver(saverChanged)
+        power.removeThermalStatusListener(heatChanged)
+    }
+
+    private fun checkPower() {
+        resting = power.isPowerSaveMode || power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
     }
 
     override fun onResume() {

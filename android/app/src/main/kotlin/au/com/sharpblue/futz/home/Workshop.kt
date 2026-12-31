@@ -9,9 +9,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import au.com.sharpblue.futz.core.Lcg
-import au.com.sharpblue.futz.core.LocalReduceMotion
 import au.com.sharpblue.futz.core.a
-import au.com.sharpblue.futz.core.frameClock
+import au.com.sharpblue.futz.core.ambientClock
 import au.com.sharpblue.futz.core.inDp
 import au.com.sharpblue.futz.core.rgb
 import kotlin.math.sin
@@ -34,12 +33,11 @@ object Workshop {
 /** Soot above, the forge's glow below, and embers rising off it. With animations off, the embers hold still. */
 @Composable
 fun WorkshopBackground() {
-    val still = LocalReduceMotion.current
-    val time by frameClock(!still)
+    val time by ambientClock(20)
     Canvas(Modifier.fillMaxSize()) {
         drawRect(Brush.verticalGradient(listOf(Workshop.soot, Workshop.char, Workshop.oxblood)))
         drawRect(Brush.radialGradient(listOf(Workshop.ember.a(0.28f), Color.Transparent), Offset(size.width / 2, size.height), 520 * density))
-        val t = if (still) 0.0 else time
+        val t = time
         val (width, height) = size.width / density to size.height / density
         inDp {
             // Each rises at its own pace, swaying, fading as it goes. Their

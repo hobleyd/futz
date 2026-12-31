@@ -20,17 +20,15 @@ enum Workshop {
 /// Soot above, the forge's glow below, and embers rising off it. With Reduce
 /// Motion on, the embers hold still.
 struct WorkshopBackground: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
         ZStack {
             LinearGradient(colors: [Workshop.soot, Workshop.char, Workshop.oxblood],
                            startPoint: .top, endPoint: .bottom)
             RadialGradient(colors: [Workshop.ember.opacity(0.28), .clear],
                            center: .bottom, startRadius: 10, endRadius: 520)
-            TimelineView(.animation(paused: reduceMotion)) { context in
+            Ambient(rate: 20) { time in
                 Canvas { gc, size in
-                    drawEmbers(gc, size: size, t: reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate)
+                    drawEmbers(gc, size: size, t: time)
                 }
             }
             .allowsHitTesting(false)

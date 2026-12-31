@@ -313,6 +313,13 @@ again with a new seed to fill a rare rule. Once every bank puzzle for a rule has
 app tries to make a fresh one on the phone for a few seconds. If it can't, it deals a bank
 puzzle again.
 
+### Backgrounds that move
+
+Embers, stars and bubbles go through `Ambient` (in Kotlin, `ambientClock`), which draws them a few
+times a second and holds them still off the screen, in Low Power Mode (or the battery saver) and
+when the phone's hot. Drawn every frame, they made phones hot. Anything else that moves by itself
+should stop when it's done.
+
 ### iPad
 
 The iPad runs the same screens, any way up. `Room` (`App/Core/Room.swift`) says how much space
