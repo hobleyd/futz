@@ -34,7 +34,11 @@ struct SudokuGameView: View {
             }
         }
         .onAppear { store.resumeClock() }
-        .onDisappear { Task { await store.pauseClock() } }
+        .onDisappear {
+            // Or it would go off again on the way back in.
+            store.blast = nil
+            Task { await store.pauseClock() }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { store.resumeClock() } else { Task { await store.pauseClock() } }
         }
@@ -57,7 +61,11 @@ struct SudokuGameView: View {
 
     private func board(_ game: SudokuGame) -> some View {
         BoardView(cells: game.cells, selected: store.selected, focusDigit: store.focusDigit,
-                  hintCells: store.hintCells) { store.select($0) }
+                  hintCells: store.hintCells, blast: store.blast) { store.select($0) }
+            .sensoryFeedback(.error, trigger: store.blast) { _, new in new != nil }
+            .onChange(of: store.blast) { _, new in
+                if let new { AccessibilityNotification.Announcement("\(new.digit) clashes, so the note's gone").post() }
+            }
             .padding(.horizontal, 8)
     }
 

@@ -20,6 +20,9 @@ class SudokuStore(val service: SudokuService, private val clock: () -> Double = 
     var selected by mutableStateOf<Int?>(null)
     /** Digits go in as pencil marks rather than answers. */
     var notesMode by mutableStateOf(false)
+    /** The last note that clashed with a digit its cell sees, to blow up. */
+    var blast by mutableStateOf<NoteBlast?>(null)
+        private set
     var hint by mutableStateOf<SudokuHint?>(null)
         private set
     /** How much of `hint` is showing: 1 the rule, 2 where, 3 which digits. */
@@ -66,6 +69,7 @@ class SudokuStore(val service: SudokuService, private val clock: () -> Double = 
         game = new
         selected = null
         notesMode = false
+        blast = null
         clearHint()
         clockBase = new?.elapsed ?: 0.0
         runningSince = if (running && new?.solved == false) clock() else null
@@ -111,11 +115,14 @@ class SudokuStore(val service: SudokuService, private val clock: () -> Double = 
     suspend fun autoNotes() = apply(SudokuMove.AutoNotes)
 
     suspend fun apply(move: SudokuMove) {
-        if (inProgress == null) return
+        val before = inProgress ?: return
         trying {
             val next = service.move(move, elapsed())
             game = next
             clearHint()
+            // The engine won't take a note that clashes.
+            if (move is SudokuMove.Note && before.cells[move.cell].value == 0 &&
+                move.digit !in before.cells[move.cell].notes && move.digit !in next.cells[move.cell].notes) blast = NoteBlast(move.cell, move.digit)
             if (next.solved) {
                 clockBase = next.elapsed
                 runningSince = null

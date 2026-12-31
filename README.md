@@ -44,7 +44,7 @@ Arrows one of misses and one of times. Matches aren't in it.
   exactly one solution and tells you which rules it needs ("Needs Swordfish · Hidden Single ×31 ·
   Pointing ×4 · …"), then you can play it with the same hints. Puzzles beyond these rules say so.
 - **The rest.** Pencil marks, "Fill In All Notes", undo, restart (also undoable), placing a digit crosses it off
-  its peers' notes, clashing digits turn red, the selected digit lights up everywhere, a count
+  its peers' notes, a note that clashes with a digit in its row, column or box blows up and is gone, clashing digits turn red, the selected digit lights up everywhere, a count
   of each digit left, and a clock that only runs while you're playing. The game in progress is
   saved after every move. Each rule keeps how many you've solved, how many without hints, and
   your best time.

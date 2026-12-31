@@ -27,6 +27,24 @@ final class SudokuStoreTests: XCTestCase {
         XCTAssertEqual(fake.moves.map(\.0), [.place(cell: 10, digit: 3), .note(cell: 10, digit: 4)])
     }
 
+    func testANoteTheEngineRefusesBlowsUp() async {
+        let (store, fake) = await store()
+        store.select(10)
+        store.notesMode = true
+        fake.afterMove = { _ in .sample(note: 3) }
+        await store.digit(3)
+        XCTAssertNil(store.blast, "it went in")
+        fake.afterMove = { _ in .sample() }
+        await store.digit(3)
+        XCTAssertNil(store.blast, "it was taken out")
+        await store.digit(5)
+        XCTAssertEqual(store.blast?.cell, 10)
+        XCTAssertEqual(store.blast?.digit, 5)
+        let first = store.blast
+        await store.digit(5)
+        XCTAssertNotEqual(store.blast, first, "again, another explosion")
+    }
+
     func testGivenCellsAreLeftAlone() async {
         let (store, fake) = await store()
         store.select(0)

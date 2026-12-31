@@ -222,13 +222,18 @@ impl Game {
         Ok(())
     }
 
-    /// Turns pencil mark `d` on or off in an empty cell.
+    /// Turns pencil mark `d` on or off in an empty cell. One that clashes with
+    /// a digit the cell sees doesn't go in, and leaves nothing to undo.
     pub fn toggle_note(&mut self, cell: usize, d: u8) -> Result<()> {
         self.editable(cell)?;
         if !(1..=9).contains(&d) {
             return Err(Error::new(format!("{d} isn't a sudoku digit")));
         }
         if self.values[cell] != 0 {
+            return Ok(());
+        }
+        let clashes = PEERS[cell].iter().any(|&p| self.values[p] == d);
+        if clashes && self.notes[cell] & bit(d) == 0 {
             return Ok(());
         }
         self.checkpoint();

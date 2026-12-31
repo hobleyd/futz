@@ -15,6 +15,8 @@ final class SudokuStore {
     var selected: Int?
     /// Digits go in as pencil marks rather than answers.
     var notesMode = false
+    /// The last note that clashed with a digit its cell sees, to blow up.
+    var blast: NoteBlast?
     private(set) var hint: SudokuHint?
     /// How much of `hint` is showing: 1 the rule, 2 where, 3 which digits.
     private(set) var hintLevel = 0
@@ -89,6 +91,7 @@ final class SudokuStore {
         game = new
         selected = nil
         notesMode = false
+        blast = nil
         clearHint()
         clockBase = new?.elapsed ?? 0
         runningSince = running && new?.solved == false ? Date() : nil
@@ -141,6 +144,11 @@ final class SudokuStore {
             let next = try await service.move(move, elapsed: elapsed())
             self.game = next
             clearHint()
+            // The engine won't take a note that clashes.
+            if case let .note(cell, digit) = move, game.cells[cell].value == 0,
+               !game.cells[cell].notes.contains(digit), !next.cells[cell].notes.contains(digit) {
+                blast = NoteBlast(cell: cell, digit: digit)
+            }
             if next.solved {
                 clockBase = next.elapsed
                 runningSince = nil

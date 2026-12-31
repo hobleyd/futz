@@ -214,6 +214,23 @@ class SudokuStoreTest {
         assertEquals(listOf(SudokuMove.Place(10, 3), SudokuMove.Note(10, 4)), fake.moves)
     }
 
+    @Test fun `a note the engine refuses blows up`() = runBlocking {
+        val (store, fake) = store()
+        store.select(10)
+        store.notesMode = true
+        fake.afterMove = { FakeSudokuService.sample(cells = mapOf(10 to FakeSudokuService.cell(notes = listOf(3)))) }
+        store.digit(3)
+        assertNull("it went in", store.blast)
+        fake.afterMove = { FakeSudokuService.sample() }
+        store.digit(3)
+        assertNull("it was taken out", store.blast)
+        store.digit(5)
+        val first = store.blast
+        assertEquals(10 to 5, first?.let { it.cell to it.digit })
+        store.digit(5)
+        assertTrue("again, another explosion", store.blast !== first)
+    }
+
     @Test fun `given cells are left alone`() = runBlocking {
         val (store, fake) = store()
         store.select(0)

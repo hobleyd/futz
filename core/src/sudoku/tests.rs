@@ -255,11 +255,35 @@ fn restarting_clears_entries_and_notes_and_can_be_undone() {
     assert!(game.notes.iter().any(|&n| n != 0));
 }
 
+fn clashes(game: &Game, cell: usize, d: u8) -> bool {
+    PEERS[cell].iter().any(|&p| game.values[p] == d)
+}
+
+#[test]
+fn a_note_that_clashes_does_not_go_in() {
+    let mut game = bank_game(Technique::HiddenSingle);
+    let c = first_empty(&game);
+    for d in 1..=9 {
+        let clash = clashes(&game, c, d);
+        game.toggle_note(c, d).unwrap();
+        assert_eq!(game.notes[c] & bit(d) == 0, clash, "{d}");
+        assert_eq!(game.view().can_undo, !clash, "a refused note leaves nothing to undo");
+        if !clash {
+            game.undo();
+        }
+    }
+    // One that's there already, however it came to clash, can be taken out.
+    let d = (1..=9).find(|&d| clashes(&game, c, d)).unwrap();
+    game.notes[c] = bit(d);
+    game.toggle_note(c, d).unwrap();
+    assert_eq!(game.notes[c], 0);
+}
+
 #[test]
 fn placing_undo_and_redo() {
     let mut game = bank_game(Technique::HiddenSingle);
     let c = first_empty(&game);
-    let peer = PEERS[c].iter().copied().find(|&p| game.values[p] == 0).unwrap();
+    let peer = PEERS[c].iter().copied().find(|&p| game.values[p] == 0 && !clashes(&game, p, 5)).unwrap();
     game.toggle_note(peer, 5).unwrap();
     game.place(c, 5).unwrap();
     assert_eq!(game.values[c], 5);
@@ -305,7 +329,7 @@ fn hint_catches_a_note_that_leaves_out_the_answer() {
     let mut game = bank_game(Technique::HiddenSingle);
     let solution = values(&game.solution);
     let c = first_empty(&game);
-    let other = (1..=9).find(|&d| d != solution[c]).unwrap();
+    let other = (1..=9).find(|&d| d != solution[c] && !clashes(&game, c, d)).unwrap();
     game.toggle_note(c, other).unwrap();
     let h = game.hint();
     assert_eq!(h.kind, HintKind::WrongNote);

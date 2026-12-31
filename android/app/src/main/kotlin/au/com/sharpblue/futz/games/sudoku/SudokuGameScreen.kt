@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +40,14 @@ fun SudokuGameScreen(store: SudokuStore, onBack: () -> Unit, onAnother: (String)
         store.resumeClock()
         onPauseOrDispose { go { store.pauseClock() } }
     }
+    val view = LocalView.current
+    OnChange(store.blast) { _, new ->
+        if (new != null) {
+            view.buzz(Buzz.Error)
+            @Suppress("DEPRECATION")
+            view.announceForAccessibility("${new.digit} clashes, so the note's gone")
+        }
+    }
     val playing = store.inProgress != null
     val menu = buildList {
         store.game?.technique?.let { rule -> add(MenuItem("About ${rule.name}", Sym.book) { shownRule = rule }) }
@@ -50,7 +59,7 @@ fun SudokuGameScreen(store: SudokuStore, onBack: () -> Unit, onAnother: (String)
         if (game == null) Nothing("No puzzle", Sym.grid)
         else RoomReader { room ->
             @Composable
-            fun Board(modifier: Modifier) = BoardView(game.cells, store.selected, modifier, store.focusDigit, store.hintCells) { store.select(it) }
+            fun Board(modifier: Modifier) = BoardView(game.cells, store.selected, modifier, store.focusDigit, store.hintCells, store.blast) { store.select(it) }
             if (room.wide) {
                 Row(Modifier.fillMaxSize().padding(end = 12.dp), Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.weight(1f).fillMaxHeight().padding(8.dp), Alignment.Center) { Board(Modifier) }

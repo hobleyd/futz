@@ -51,8 +51,13 @@ class EngineContractTest {
         val game = sudoku.newGame("pointing")
         assertEquals("pointing", game.technique?.id)
         val cell = game.cells.indexOfFirst { it.value == 0 }
-        val noted = sudoku.move(SudokuMove.Note(cell, 9), 5.0)
-        assertEquals(listOf(9), noted.cells[cell].notes)
+        val free = sudoku.move(SudokuMove.AutoNotes, 4.0).cells[cell].notes
+        sudoku.move(SudokuMove.Undo, 4.0)
+        val clashed = sudoku.move(SudokuMove.Note(cell, (1..9).first { it !in free }), 5.0)
+        assertEquals("a note that clashes doesn't go in", emptyList<Int>(), clashed.cells[cell].notes)
+        assertFalse(clashed.canUndo)
+        val noted = sudoku.move(SudokuMove.Note(cell, free.first()), 5.0)
+        assertEquals(listOf(free.first()), noted.cells[cell].notes)
         assertTrue(noted.canUndo)
         assertEquals(emptyList<Int>(), sudoku.move(SudokuMove.Undo, 6.0).cells[cell].notes)
         assertTrue(sudoku.move(SudokuMove.AutoNotes, 7.0).cells[cell].notes.isNotEmpty())

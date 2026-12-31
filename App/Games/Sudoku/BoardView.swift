@@ -8,6 +8,7 @@ struct BoardView: View {
     var selected: Int?
     var focusDigit: Int?
     var hintCells: Set<Int> = []
+    var blast: NoteBlast?
     var onTap: (Int) -> Void
 
     var body: some View {
@@ -30,6 +31,12 @@ struct BoardView: View {
                 }
                 Color.clear.chalkStroke(ChalkGridLines(thick: false), color: Chalk.white.opacity(0.45), width: 0.6)
                 Color.clear.chalkStroke(ChalkGridLines(thick: true), width: 2.2)
+                if let blast {
+                    BlastView(digit: blast.digit, size: unit / 3)
+                        .position(x: (CGFloat(blast.cell % 9) + (CGFloat((blast.digit - 1) % 3) + 0.5) / 3) * unit,
+                                  y: (CGFloat(blast.cell / 9) + (CGFloat((blast.digit - 1) / 3) + 0.5) / 3) * unit)
+                        .id(blast.id)
+                }
             }
             .frame(width: side, height: side)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -56,6 +63,56 @@ struct BoardView: View {
         if c.value != 0 { return "\(place), \(c.value)\(c.given ? ", given" : "")\(c.conflict ? ", clashes" : "")" }
         if !c.notes.isEmpty { return "\(place), notes \(c.notes.map(String.init).joined(separator: " "))" }
         return "\(place), empty"
+    }
+}
+
+/// A note that clashed: it's written, swells and reddens, then bursts into
+/// bits of chalk. With Reduce Motion on, it only fades.
+private struct BlastView: View {
+    let digit: Int
+    /// A note's width.
+    let size: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var swollen = false
+    @State private var burst = false
+    /// The digit's gone almost at once: it's the bits that fly.
+    @State private var gone = false
+    @State private var faded = false
+
+    var body: some View {
+        ZStack {
+            if !reduceMotion {
+                Circle()
+                    .stroke(Chalk.orange, lineWidth: 2)
+                    .frame(width: size, height: size)
+                    .scaleEffect(burst ? 4 : 0.4)
+                    .opacity(burst ? 0 : swollen ? 0.6 : 0)
+                ForEach(0..<14, id: \.self) { i in
+                    let angle = Double(i) / 14 * 2 * .pi + (i % 2 == 0 ? 0.15 : -0.1)
+                    let reach = size * [3.2, 1.7, 2.5][i % 3]
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill([Chalk.red, Chalk.yellow, Chalk.white][i % 3])
+                        .frame(width: size * 0.42, height: size * 0.24)
+                        .rotationEffect(.radians(burst ? angle + 4 : angle))
+                        .scaleEffect(burst ? 0.5 : 1)
+                        .offset(x: burst ? cos(angle) * reach : 0, y: burst ? sin(angle) * reach : 0)
+                        .opacity(faded ? 0 : swollen ? 1 : 0)
+                }
+            }
+            Text("\(digit)")
+                .font(Chalk.font(size * 0.74, weight: .bold))
+                .foregroundStyle(swollen || reduceMotion ? Chalk.red : Chalk.white)
+                .scaleEffect(reduceMotion ? 1 : gone ? 2.6 : swollen ? 1.8 : 1)
+                .opacity(gone ? 0 : 1)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear {
+            withAnimation(.easeIn(duration: 0.22)) { swollen = true }
+            withAnimation(.easeOut(duration: 0.65).delay(0.22)) { burst = true }
+            withAnimation(.easeIn(duration: 0.65).delay(0.22)) { faded = true }
+            withAnimation(.easeOut(duration: 0.15).delay(reduceMotion ? 0.7 : 0.22)) { gone = true }
+        }
     }
 }
 

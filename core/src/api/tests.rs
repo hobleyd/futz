@@ -37,8 +37,11 @@ fn a_game_from_start_to_finish() {
     assert_eq!(call(&core, "sudoku.current", json!({}))["id"], game["id"]);
 
     let cell = first_empty(&game);
-    let after = call(&core, "sudoku.note", json!({ "cell": cell, "digit": 4, "elapsed": 12.5 }));
-    assert_eq!(after["cells"][cell]["notes"], json!([4]));
+    let filled = call(&core, "sudoku.auto_notes", json!({}));
+    let digit = filled["cells"][cell]["notes"][0].clone();
+    call(&core, "sudoku.undo", json!({}));
+    let after = call(&core, "sudoku.note", json!({ "cell": cell, "digit": digit, "elapsed": 12.5 }));
+    assert_eq!(after["cells"][cell]["notes"], json!([digit]));
     assert_eq!(after["elapsed"], 12.5);
     let after = call(&core, "sudoku.undo", json!({}));
     assert_eq!(after["cells"][cell]["notes"], json!([]));

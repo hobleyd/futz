@@ -127,6 +127,13 @@ extension SudokuGame {
     }
 }
 
+/// A note that clashed with a digit in its row, column or box, so didn't go in.
+struct NoteBlast: Equatable, Identifiable, Sendable {
+    let cell: Int
+    let digit: Int
+    let id = UUID()
+}
+
 enum SudokuMove: Equatable, Sendable {
     case place(cell: Int, digit: Int)
     case note(cell: Int, digit: Int)

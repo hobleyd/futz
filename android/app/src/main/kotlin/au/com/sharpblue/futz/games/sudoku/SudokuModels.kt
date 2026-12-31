@@ -103,6 +103,9 @@ data class SudokuGrade(
     val solvedByRules: Boolean, val uses: List<RuleUse>, val clues: Int,
 )
 
+/** A note that clashed with a digit in its row, column or box, so didn't go in. Each is its own, even of the same note. */
+class NoteBlast(val cell: Int, val digit: Int)
+
 sealed interface SudokuMove {
     data class Place(val cell: Int, val digit: Int) : SudokuMove
     data class Note(val cell: Int, val digit: Int) : SudokuMove

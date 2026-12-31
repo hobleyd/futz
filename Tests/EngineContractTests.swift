@@ -44,8 +44,16 @@ final class EngineContractTests: XCTestCase {
         XCTAssertEqual(game.cells.count, 81)
         let cell = try XCTUnwrap(game.cells.firstIndex { $0.value == 0 })
 
-        var after = try await service.move(.note(cell: cell, digit: 9), elapsed: 5)
-        XCTAssertEqual(after.cells[cell].notes, [9])
+        let free = try await service.move(.autoNotes, elapsed: 4).cells[cell].notes
+        _ = try await service.move(.undo, elapsed: 4)
+        let digit = try XCTUnwrap(free.first)
+        let clash = try XCTUnwrap((1...9).first { !free.contains($0) })
+
+        var after = try await service.move(.note(cell: cell, digit: clash), elapsed: 5)
+        XCTAssertEqual(after.cells[cell].notes, [], "a note that clashes doesn't go in")
+        XCTAssertFalse(after.canUndo)
+        after = try await service.move(.note(cell: cell, digit: digit), elapsed: 5)
+        XCTAssertEqual(after.cells[cell].notes, [digit])
         XCTAssertTrue(after.canUndo)
         after = try await service.move(.undo, elapsed: 6)
         XCTAssertEqual(after.cells[cell].notes, [])
