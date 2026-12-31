@@ -10,6 +10,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -65,20 +67,39 @@ class Gem(val name: String, val symbol: ImageVector, val color: Color) {
 }
 
 /**
- * One tile, seen from above and a little in front: a faceted gem face on a
- * darker edge. `radius` is centre to corner; `thickness` how much edge shows
- * below. The top tile of a stack shows its gem's symbol.
+ * One tile, seen from above and a little in front: a faceted gem face, and its
+ * edge below. `radius` is centre to corner; `thickness` how much edge shows.
+ * The edge is all that shows of a tile with others on it, so it's nearly as
+ * bright as the face, with a dark line round it to part it from the next. The
+ * top tile of a stack shows its gem's symbol.
  */
 fun DrawScope.hexTile(colour: Int, center: Offset, radius: Float, thickness: Float, symbol: Boolean = false, alpha: Float = 1f) {
     val gem = Gem.of(colour)
     val size = Size(radius * sqrt(3f), radius * 2 * HexLayout.SQUASH)
     val face = hexagon(center, size)
-    drawPath(hexagon(center + Offset(0f, thickness), size), gem.color.mix(Color.Black, 0.45f), alpha)
     val corner = Offset(size.width / 2, size.height / 2)
+    val edge = hexagon(center + Offset(0f, thickness), size)
+    drawPath(edge, gem.color.mix(Color.Black, 0.10f), alpha)
+    // The right-hand side's further from the light.
+    drawPath(Path().apply {
+        moveTo(center.x + corner.x, center.y + corner.y / 2)
+        lineTo(center.x, center.y + corner.y)
+        lineTo(center.x, center.y + corner.y + thickness)
+        lineTo(center.x + corner.x, center.y + corner.y / 2 + thickness)
+        close()
+    }, gem.color.mix(Color.Black, 0.24f), alpha)
+    drawPath(edge, gem.color.mix(Color.Black, 0.72f), alpha, Stroke(max(1f, radius * 0.055f), join = StrokeJoin.Round))
     drawPath(face, Brush.linearGradient(listOf(gem.color.mix(Color.White, 0.35f), gem.color, gem.color.mix(Color.Black, 0.2f)), center - corner, center + corner), alpha)
     val facet = radius * 0.36f
     drawPath(hexagon(center, Size(size.width - facet, size.height - facet)), Color.White.a(0.45f), alpha, Stroke(max(0.75f, radius * 0.05f)))
-    drawPath(face, gem.color.mix(Color.Black, 0.5f).a(0.7f), alpha, Stroke(max(0.5f, radius * 0.03f)))
+    // The front of the face, where the light catches it.
+    drawPath(Path().apply {
+        moveTo(center.x - corner.x, center.y - corner.y / 2)
+        lineTo(center.x - corner.x, center.y + corner.y / 2)
+        lineTo(center.x, center.y + corner.y)
+        lineTo(center.x + corner.x, center.y + corner.y / 2)
+        lineTo(center.x + corner.x, center.y - corner.y / 2)
+    }, gem.color.mix(Color.White, 0.55f), alpha, Stroke(max(0.75f, radius * 0.045f), join = StrokeJoin.Round))
     if (symbol) {
         icon(gem.symbol, center + Offset(0f, 1f), radius * 0.84f, Color.Black.a(0.3f * alpha))
         icon(gem.symbol, center, radius * 0.84f, Color.White.a(0.85f * alpha))

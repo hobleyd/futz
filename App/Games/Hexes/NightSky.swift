@@ -58,9 +58,40 @@ struct Hexagon: Shape {
     }
 }
 
-/// One tile, seen from above and a little in front: a faceted gem face on
-/// a darker edge. `radius` is centre to corner; `thickness` how much edge
-/// shows below. The top tile of a stack shows its gem's symbol.
+/// The right-hand of the two edges that show below a tile's face, which is
+/// `Hexagon`'s in the same frame.
+private struct HexSide: Shape {
+    let thickness: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: rect.maxX, y: rect.maxY - rect.height / 4))
+            p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+            p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY + thickness))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - rect.height / 4 + thickness))
+            p.closeSubpath()
+        }
+    }
+}
+
+/// The front of a tile's face, where the light catches it.
+private struct HexRim: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: rect.minX, y: rect.minY + rect.height / 4))
+            p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - rect.height / 4))
+            p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - rect.height / 4))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + rect.height / 4))
+        }
+    }
+}
+
+/// One tile, seen from above and a little in front: a faceted gem face, and
+/// its edge below. `radius` is centre to corner; `thickness` how much edge
+/// shows. The edge is all that shows of a tile with others on it, so it's
+/// nearly as bright as the face, with a dark line round it to part it from the
+/// next. The top tile of a stack shows its gem's symbol.
 struct HexTile: View {
     let colour: Int
     let radius: CGFloat
@@ -71,10 +102,7 @@ struct HexTile: View {
         let gem = Gem.of(colour)
         let size = CGSize(width: radius * sqrt(3), height: radius * 2 * 0.82)
         ZStack {
-            Hexagon()
-                .fill(gem.color.mix(with: .black, by: 0.45))
-                .frame(width: size.width, height: size.height)
-                .offset(y: thickness)
+            edge(gem.color, size)
             Hexagon()
                 .fill(LinearGradient(colors: [gem.color.mix(with: .white, by: 0.35), gem.color, gem.color.mix(with: .black, by: 0.2)],
                                      startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -83,7 +111,7 @@ struct HexTile: View {
                         .stroke(.white.opacity(0.45), lineWidth: max(0.75, radius * 0.05))
                         .padding(radius * 0.18)
                 }
-                .overlay(Hexagon().stroke(gem.color.mix(with: .black, by: 0.5).opacity(0.7), lineWidth: max(0.5, radius * 0.03)))
+                .overlay(HexRim().stroke(gem.color.mix(with: .white, by: 0.55), style: StrokeStyle(lineWidth: max(0.75, radius * 0.045), lineJoin: .round)))
                 .frame(width: size.width, height: size.height)
             if symbol {
                 Image(systemName: gem.symbol)
@@ -93,6 +121,16 @@ struct HexTile: View {
             }
         }
         .frame(width: size.width, height: size.height + thickness)
+    }
+
+    private func edge(_ color: Color, _ size: CGSize) -> some View {
+        let line = StrokeStyle(lineWidth: max(1, radius * 0.055), lineJoin: .round)
+        return ZStack {
+            Hexagon().fill(color.mix(with: .black, by: 0.10)).offset(y: thickness)
+            HexSide(thickness: thickness).fill(color.mix(with: .black, by: 0.24))
+            Hexagon().stroke(color.mix(with: .black, by: 0.72), style: line).offset(y: thickness)
+        }
+        .frame(width: size.width, height: size.height)
     }
 }
 

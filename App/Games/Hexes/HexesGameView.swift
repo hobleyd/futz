@@ -403,7 +403,7 @@ struct HexLayout {
     var tile: CGFloat { hex * 0.88 }
     /// How much of a tile's edge shows, and how far each tile sits above
     /// the one below.
-    var thickness: CGFloat { hex * 0.22 }
+    var thickness: CGFloat { hex * 0.25 }
 
     func center(_ i: Int) -> CGPoint {
         let (q, r) = (CGFloat(cells[i][0]), CGFloat(cells[i][1]))

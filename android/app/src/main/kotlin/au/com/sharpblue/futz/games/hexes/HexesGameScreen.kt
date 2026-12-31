@@ -59,7 +59,7 @@ class HexLayout(private val cells: List<List<Int>>, radius: Int, private val wid
     /** A tile's radius: a little inside its cell. */
     val tile = hex * 0.88f
     /** How much of a tile's edge shows, and how far each tile sits above the one below. */
-    val thickness = hex * 0.22f
+    val thickness = hex * 0.25f
     /** A whole cell. */
     val cell = Size(hex * sqrt(3f), hex * 2 * SQUASH)
 
