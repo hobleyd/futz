@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
@@ -160,10 +161,13 @@ private fun Page(
 ) = Column(modifier.fillMaxHeight()) {
     val extras = remember(game) { game.words.filter { !it.inGrid } }
     val shelf = showingShelf && extras.isNotEmpty()
-    AnimatedContent(shelf, Modifier.weight(1f).fillMaxWidth(), transitionSpec = {
-        (fadeIn() + if (targetState) slideInVertically { it / 2 } else fadeIn()) togetherWith (fadeOut() + if (targetState) fadeOut() else slideOutVertically { it / 2 })
+    // The words slide up over the crossword from its bottom edge, and back
+    // down: cut off there, so they never cross the bar or wheel.
+    AnimatedContent(shelf, Modifier.weight(1f).fillMaxWidth().clipToBounds(), transitionSpec = {
+        (if (targetState) slideInVertically { it } togetherWith fadeOut() else fadeIn() togetherWith slideOutVertically { it })
+            .apply { targetContentZIndex = if (targetState) 1f else 0f }
     }, contentAlignment = Alignment.TopCenter, label = "shelf") { onShelfNow ->
-        Box(Modifier.fillMaxWidth().padding(start = 10.dp, top = 4.dp, end = 10.dp)) {
+        Box(Modifier.fillMaxSize().padding(start = 10.dp, top = 4.dp, end = 10.dp, bottom = 6.dp)) {
             if (onShelfNow) WordList(extras, store.lastFound, Modifier.libraryCard(4.dp), onDefine)
             else CrosswordView(game.grid, store.lastFound, picking && !game.finished, if (room.roomy) 54f else 38f, Modifier.libraryCard(4.dp).padding(6.dp), onDefine) { row, col ->
                 onPicker()
@@ -171,7 +175,7 @@ private fun Page(
             }
         }
     }
-    Row(Modifier.fillMaxWidth().padding(start = 10.dp, top = 8.dp, end = 10.dp).height(AnagramLayout.SHELF_BAR_HEIGHT.dp), Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().padding(start = 10.dp, top = 2.dp, end = 10.dp).height(AnagramLayout.SHELF_BAR_HEIGHT.dp), Arrangement.spacedBy(8.dp)) {
         // In a match, letters can't be shown.
         if (!game.finished && !game.versus) LetterPicker(picking, onPicker)
         if (extras.isNotEmpty()) ShelfBar(game, extras, store.lastExtra, shelf, Modifier.weight(1f), onShelf)

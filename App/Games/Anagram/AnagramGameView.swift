@@ -109,12 +109,16 @@ struct AnagramGameView: View {
         let extras = game.words.filter { !$0.inGrid }
         let onShelf = showingShelf && !extras.isEmpty
         return VStack(spacing: 0) {
-            Group {
+            // The words slide up over the crossword from its bottom edge, and
+            // back down: cut off there, so they never cross the bar or wheel.
+            ZStack(alignment: .top) {
                 if onShelf {
                     WordList(words: extras, finished: game.finished, highlight: store.lastFound,
                              onDefine: { defining = DefinedWord(word: $0) })
                         .frame(maxHeight: .infinity, alignment: .top)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .pageCard()
+                        .transition(.move(edge: .bottom))
+                        .zIndex(1)
                 } else {
                     CrosswordView(grid: game.grid, highlight: store.lastFound, picking: picking && !game.finished,
                                   largestCell: room.roomy ? 54 : 38,
@@ -124,14 +128,12 @@ struct AnagramGameView: View {
                                       Task { await store.showLetter(row: row, col: col) }
                                   })
                         .padding(6)
+                        .pageCard()
                         .transition(.opacity)
                 }
             }
-            .libraryCard(cornerRadius: 4)
-            .padding(.horizontal, 10)
-            .padding(.top, 4)
-            .layoutPriority(1)
-            if !onShelf { Spacer(minLength: 0) }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .clipped()
             HStack(spacing: 8) {
                 // In a match, letters can't be shown.
                 if !game.finished && !game.versus {
@@ -152,7 +154,7 @@ struct AnagramGameView: View {
             }
             .frame(height: Self.shelfBarHeight)
             .padding(.horizontal, 10)
-            .padding(.top, 8)
+            .padding(.top, 2)
         }
     }
 
@@ -300,6 +302,17 @@ struct AnagramGameView: View {
         case .notTheLetters: "\(f.word) isn't in these letters"
         case .notAWord: "Shh! No \(f.word) in the catalogue"
         }
+    }
+}
+
+private extension View {
+    /// The card the crossword and the words off the shelf are each on, with
+    /// room round it for its shadow.
+    func pageCard() -> some View {
+        libraryCard(cornerRadius: 4)
+            .padding(.horizontal, 10)
+            .padding(.top, 4)
+            .padding(.bottom, 6)
     }
 }
 
