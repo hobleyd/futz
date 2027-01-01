@@ -71,7 +71,7 @@ Arrows one of misses and one of times. Matches aren't in it.
   still blank in the crossword. Each length counts the puzzles you've played and how many you
   completed the crossword of.
 - **The dictionary is Collins Scrabble Words**: the SharpBlue dictionary's list (CSW15, plus
-  words dropped from CSW12 it kept), with the words CSW19 and CSW24 added, 281,568 in all.
+  words dropped from CSW12 it kept), with the words CSW19 and CSW24 added, 281,582 in all.
   Words of 3 letters or more count.
 - **Tap a word you've found** (or one shown at the end) for its definition from the SharpBlue
   dictionary, with examples. A form of another word says so ("Plural of ROUND") and gives that
