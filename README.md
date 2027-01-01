@@ -119,6 +119,9 @@ Arrows one of misses and one of times. Matches aren't in it.
 - **Stacks of hexagonal tiles on a honeycomb.** Tap a stack to pick it up (the run of one
   colour on top lifts), then tap an empty cell: that run hops over, tile by tile. Then every
   stack touching that cell with the same colour on top adds its top run to the pile.
+- **Drag to spin the board**, all the way round, and tilt it from nearly side on to straight
+  above, to see what's hidden behind a tall stack. A flick keeps it spinning. A tap picks the
+  stack you can see, whichever way it's turned. "Turn Board Back" in the menu puts it straight.
 - **Ten of a colour, and nothing else, fly away** into the night sky, and score a point a tile.
   The new pile is always one colour (it started on an empty cell), so it flies as soon as it
   reaches ten. A run of ten or more sitting on other colours has to be moved first.

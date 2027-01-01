@@ -4,6 +4,7 @@ import SwiftUI
 /// empty cell. The run hops over tile by tile, flipping as it goes; then the
 /// matching runs around it hop on; ten or more and the pile flies off into
 /// the sky. Then the merges the board makes by itself play out, one by one.
+/// Drag to spin the board round and tilt it (a flick keeps it spinning).
 struct HexesGameView: View {
     @Bindable var store: HexesStore
     @Environment(\.dismiss) private var dismiss
@@ -22,7 +23,15 @@ struct HexesGameView: View {
     /// The board's frame, on screen (the sky starts above it).
     @State private var boardFrame: CGRect = .zero
     /// Each cell's refusals so far: a change shakes it.
-    @State private var shakes: [Int: Int] = [:]
+    @State private var shakes = HexLevels()
+    /// Which way the board's turned.
+    @State private var motion = HexMotion.still(HexSpin())
+    /// How it was turned when the finger went down, once that's moved enough to be a drag.
+    @State private var held: HexSpin?
+    /// The finger caught the board as it spun, so it isn't a tap.
+    @State private var caught = false
+    /// Goes back to false even if the drag's cancelled.
+    @GestureState private var dragging = false
     @State private var confirmRestart = false
     @State private var confirmFinish = false
     @State private var confirmAbandon = false
@@ -74,7 +83,18 @@ struct HexesGameView: View {
         .task(id: store.lastMove?.id) { await animate() }
         .onChange(of: store.refused) { _, new in
             guard let new else { return }
-            withAnimation(.linear(duration: 0.35)) { shakes[new.cell, default: 0] += 1 }
+            withAnimation(.linear(duration: 0.35)) { shakes[new.cell] += 1 }
+        }
+        .onChange(of: dragging) { _, now in
+            if !now {
+                held = nil
+                caught = false
+            }
+        }
+        .task(id: motion) {
+            guard motion.duration > 0 else { return }
+            try? await Task.sleep(for: .seconds(motion.duration))
+            if !Task.isCancelled { motion = .still(motion.spin(at: .distantFuture)) }
         }
         .sensoryFeedback(.selection, trigger: store.selected)
         .sensoryFeedback(.impact(weight: .light), trigger: store.lastMove)
@@ -84,6 +104,11 @@ struct HexesGameView: View {
 
     private var menu: some View {
         Menu {
+            Button("Turn Board Back", systemImage: "rotate.3d") {
+                let spin = motion.spin(at: Date())
+                motion = reduceMotion ? .still(HexSpin()) : .home(from: spin, at: Date())
+            }
+            .disabled(motion.duration == 0 && motion.spin(at: Date()).isHome)
             Button("Restart", systemImage: "arrow.counterclockwise") { confirmRestart = true }
                 .disabled(store.game?.canUndo != true)
             if !inMatch {
@@ -105,7 +130,7 @@ struct HexesGameView: View {
             VStack(spacing: 10) {
                 scores(game)
                 GeometryReader { geo in
-                    board(game, layout: HexLayout(game: game, size: geo.size))
+                    board(game, layout: HexLayout(cells: game.cells, radius: game.level.radius, size: geo.size))
                 }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { boardFrame = $0 }
                 .padding(.horizontal, 8)
@@ -168,68 +193,68 @@ struct HexesGameView: View {
 
     // MARK: The board
 
-    private func board(_ game: HexesGame, layout: HexLayout) -> some View {
+    private func board(_ game: HexesGame, layout dealt: HexLayout) -> some View {
         let stacks = shown ?? pending?.before ?? game.stacks
-        let picking = store.selected != nil && !animating
-        return ZStack {
+        let picked = animating ? nil : store.selected
+        return TimelineView(.animation(paused: motion.duration == 0)) { _ in
+            let layout = dealt.seen(motion.spin(at: Date()))
+            ZStack {
+                HexBoard(layout: layout, stacks: stacks, lifts: HexLevels(only: picked), targets: picked == nil ? 0 : 1, shakes: shakes)
+                    .animation(.spring(duration: 0.28, bounce: 0.4), value: picked)
+
+                ForEach(flyers) { flyer in
+                    FlyingTile(flyer: flyer, layout: layout, sky: -(boardFrame.minY + layout.hex * 3))
+                }
+
+                if let pop {
+                    PopView(pop: pop, gem: Gem.of(pop.colour))
+                        .position(layout.spot(pop.cell, 3))
+                        .id(pop.id)
+                }
+            }
+            .allowsHitTesting(false)
+        }
+        .frame(width: dealt.size.width, height: dealt.size.height)
+        .contentShape(Rectangle())
+        .gesture(drag(dealt, heights: stacks.map(\.count)))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Board")
+        .accessibilityChildren {
             ForEach(game.cells.indices, id: \.self) { i in
-                let target = picking && stacks[i].isEmpty
-                Hexagon()
-                    .fill(target ? NightSky.starlight.opacity(0.16) : NightSky.glass.opacity(0.55))
-                    .overlay(Hexagon().stroke(NightSky.starlight.opacity(target ? 0.55 : 0.16), lineWidth: target ? 1.5 : 1))
-                    .frame(width: layout.hex * sqrt(3) * 0.95, height: layout.hex * 2 * HexLayout.squash * 0.95)
-                    .position(layout.center(i))
-                    .modifier(Shake(amount: CGFloat(shakes[i] ?? 0)))
-                    .animation(.easeOut(duration: 0.2), value: target)
-            }
-
-            ForEach(game.cells.indices, id: \.self) { i in
-                stack(i, stacks[i], layout: layout)
-                    .modifier(Shake(amount: CGFloat(shakes[i] ?? 0)))
-                    .accessibilityElement()
-                    .accessibilityLabel(describe(i, stacks[i]))
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { Task { await store.tap(i) } }
-            }
-
-            ForEach(flyers) { flyer in
-                FlyingTile(flyer: flyer, radius: layout.tile, thickness: layout.thickness)
-            }
-
-            if let pop {
-                PopView(pop: pop, gem: Gem.of(pop.colour))
-                    .position(layout.spot(pop.cell, 3))
-                    .id(pop.id)
-                    .allowsHitTesting(false)
-            }
-
-            // Tap targets: each cell's hexagon, and the stack above it.
-            ForEach(game.cells.indices, id: \.self) { i in
-                Hexagon()
-                    .fill(Color.white.opacity(0.001))
-                    .frame(width: layout.hex * sqrt(3), height: layout.hex * 2 * HexLayout.squash)
-                    .position(layout.center(i))
-                    .onTapGesture { tap(i) }
-                    .accessibilityHidden(true)
+                Button(describe(i, stacks[i])) { tap(i) }
             }
         }
     }
 
-    /// A cell's tiles, bottom first; if it's picked up, its top run lifted
-    /// and glowing.
-    private func stack(_ cell: Int, _ tiles: [Int], layout: HexLayout) -> some View {
-        let picked = store.selected == cell && !animating
-        let run = tiles.last.map { c in tiles.reversed().prefix { $0 == c }.count } ?? 0
-        return ZStack {
-            ForEach(tiles.indices, id: \.self) { k in
-                let lifted = picked && k >= tiles.count - run
-                HexTile(colour: tiles[k], radius: layout.tile, thickness: layout.thickness, symbol: k == tiles.count - 1)
-                    .shadow(color: lifted ? Gem.of(tiles[k]).color.opacity(0.9) : .black.opacity(k == 0 ? 0.5 : 0), radius: lifted ? 8 : 3, y: lifted ? 0 : 2)
-                    .position(layout.spot(cell, k))
-                    .offset(y: lifted ? -layout.hex * 0.45 : 0)
-                    .animation(.spring(duration: 0.28, bounce: 0.4), value: picked)
+    /// A drag turns the board; a tap picks a stack up, or puts it down.
+    private func drag(_ layout: HexLayout, heights: [Int]) -> some Gesture {
+        // A finger across half the board spins it about a quarter.
+        let radians = 3.4 / max(1, min(layout.size.width, layout.size.height))
+        return DragGesture(minimumDistance: 0)
+            .updating($dragging) { _, state, _ in state = true }
+            .onChanged { value in
+                if motion.duration > 0 {
+                    motion = .still(motion.spin(at: Date()))
+                    caught = true
+                }
+                let d = value.translation
+                if held == nil {
+                    guard hypot(d.width, d.height) > 9 else { return }
+                    held = motion.spin(at: Date())
+                }
+                guard let held else { return }
+                motion = .still(held.dragged(by: CGSize(width: d.width * radians, height: d.height * radians)))
             }
-        }
+            .onEnded { value in
+                let spin = motion.spin(at: Date())
+                if held != nil {
+                    if !reduceMotion { motion = .coasting(from: spin, speed: value.velocity.width * radians, at: Date()) }
+                } else if !caught, let cell = layout.seen(spin).cell(at: value.startLocation, heights: heights) {
+                    tap(cell)
+                }
+                held = nil
+                caught = false
+            }
     }
 
     private func tap(_ cell: Int) {
@@ -256,12 +281,11 @@ struct HexesGameView: View {
     private func animate() async {
         guard let played = pending else { return }
         let move = played.move
-        guard let game = store.game, boardFrame.width > 0, !reduceMotion else {
+        guard !reduceMotion else {
             if move.points > 0 { pop = Pop(cell: move.to, points: move.points, colour: move.colour) }
             done = played.id
             return
         }
-        let layout = HexLayout(game: game, size: boardFrame.size)
         animating = true
         defer {
             shown = nil
@@ -270,38 +294,36 @@ struct HexesGameView: View {
             done = played.id
         }
         var stacks = played.before
-        guard await hop(&stacks, from: move.from, to: move.to, count: move.moved, layout: layout, duration: 0.34, stagger: 0.06) else { return }
+        guard await hop(&stacks, from: move.from, to: move.to, count: move.moved, duration: 0.34, stagger: 0.06) else { return }
         for gather in move.gathered {
-            guard await hop(&stacks, from: gather.from, to: move.to, count: gather.count, layout: layout, duration: 0.28, stagger: 0.045) else { return }
+            guard await hop(&stacks, from: gather.from, to: move.to, count: gather.count, duration: 0.28, stagger: 0.045) else { return }
         }
         if move.cleared > 0 {
-            guard await flyAway(&stacks, cell: move.to, colour: move.colour, layout: layout) else { return }
+            guard await flyAway(&stacks, cell: move.to, colour: move.colour) else { return }
         }
         for step in move.chain {
             // A beat between merges, so each one reads as its own.
             try? await Task.sleep(for: .milliseconds(120))
-            guard await hop(&stacks, from: step.from, to: step.to, count: step.count, layout: layout, duration: 0.3, stagger: 0.05)
+            guard await hop(&stacks, from: step.from, to: step.to, count: step.count, duration: 0.3, stagger: 0.05)
             else { return }
             if step.cleared > 0 {
-                guard await flyAway(&stacks, cell: step.to, colour: step.colour, layout: layout) else { return }
+                guard await flyAway(&stacks, cell: step.to, colour: step.colour) else { return }
             }
         }
     }
 
     /// The pile on `cell` flies up, up and away, top tile first. False if
     /// the animation was cancelled.
-    private func flyAway(_ stacks: inout [[Int]], cell: Int, colour: Int, layout: HexLayout) async -> Bool {
+    private func flyAway(_ stacks: inout [[Int]], cell: Int, colour: Int) async -> Bool {
         let pile = stacks[cell]
         stacks[cell] = []
         shown = stacks
-        let sky = -(boardFrame.minY + layout.hex * 3)
         var seed = UInt64(truncatingIfNeeded: cell &* 7919 &+ pile.count)
         flyers = pile.indices.reversed().enumerated().map { order, k in
             seed = seed &* 6364136223846793005 &+ 1442695040888963407
-            let sway = (Double(seed >> 33) / Double(1 << 31) - 0.5) * layout.hex * 4
-            let start = layout.spot(cell, k)
-            return Flyer(colour: pile[k], from: start, to: CGPoint(x: start.x + sway, y: sky),
-                         delay: Double(order) * 0.04, duration: 0.75, kind: .sky)
+            let sway = (Double(seed >> 33) / Double(1 << 31) - 0.5) * 4
+            return Flyer(colour: pile[k], from: .init(cell: cell, up: k), to: .sky(sway: sway),
+                         delay: Double(order) * 0.04, duration: 0.75)
         }
         pop = Pop(cell: cell, points: pile.count, colour: colour)
         try? await Task.sleep(for: .seconds(0.75 + 0.04 * Double(pile.count)))
@@ -311,7 +333,7 @@ struct HexesGameView: View {
 
     /// The top `count` tiles of `from` hop onto `to`, top tile first.
     /// False if the animation was cancelled (another move, an undo).
-    private func hop(_ stacks: inout [[Int]], from: Int, to: Int, count: Int, layout: HexLayout,
+    private func hop(_ stacks: inout [[Int]], from: Int, to: Int, count: Int,
                      duration: Double, stagger: Double) async -> Bool {
         guard count > 0, stacks[from].count >= count else { return !Task.isCancelled }
         let base = stacks[from].count - count
@@ -320,8 +342,8 @@ struct HexesGameView: View {
         stacks[from].removeLast(count)
         shown = stacks
         flyers = (0..<count).map { k in
-            Flyer(colour: run[count - 1 - k], from: layout.spot(from, base + count - 1 - k), to: layout.spot(to, landing + k),
-                  delay: Double(k) * stagger, duration: duration, kind: .hop)
+            Flyer(colour: run[count - 1 - k], from: .init(cell: from, up: base + count - 1 - k), to: .stack(.init(cell: to, up: landing + k)),
+                  delay: Double(k) * stagger, duration: duration)
         }
         try? await Task.sleep(for: .seconds(duration + stagger * Double(count - 1)))
         stacks[to] += run
@@ -352,7 +374,7 @@ struct HexesGameView: View {
                 .font(.footnote)
                 .foregroundStyle(NightSky.mist)
         } else if game.moves == 0 {
-            Text("Tap a stack to pick it up, then tap an empty cell. Matching tiles touching it pile on; ten of a colour fly away.")
+            Text("Tap a stack to pick it up, then tap an empty cell. Matching tiles touching it pile on; ten of a colour fly away. Drag to spin the board.")
                 .font(.footnote)
                 .foregroundStyle(NightSky.mist)
                 .multilineTextAlignment(.center)
@@ -376,58 +398,126 @@ struct HexesGameView: View {
     }
 }
 
-/// Where each cell and tile goes: pointy-topped hexagons, rows half a cell
-/// apart, the board seen a little from the front (rows `squash`ed closer),
-/// with room above the top row for its stacks.
-struct HexLayout {
-    let cells: [[Int]]
-    let size: CGSize
-    /// Centre to corner of a cell.
-    let hex: CGFloat
+/// A number for each cell, which can animate. Any not given are 0.
+struct HexLevels: VectorArithmetic {
+    private var values: [Double] = []
 
-    /// How much closer rows are than they'd be seen from straight above.
-    static let squash: CGFloat = 0.82
-    /// Room above the board for stacks, in cells.
-    static let headroom: CGFloat = 2
+    init() {}
 
-    init(game: HexesGame, size: CGSize) {
-        cells = game.cells
-        self.size = size
-        let radius = CGFloat(game.level.radius)
-        let across = (2 * radius + 1) * sqrt(3)
-        let tall = (3 * radius + 2) * Self.squash + Self.headroom
-        hex = max(1, min(size.width / across, size.height / tall))
+    /// 1 for `cell`, if there is one, and 0 for the rest.
+    init(only cell: Int?) {
+        if let cell { self[cell] = 1 }
     }
 
-    /// A tile's radius: a little inside its cell.
-    var tile: CGFloat { hex * 0.88 }
-    /// How much of a tile's edge shows, and how far each tile sits above
-    /// the one below.
-    var thickness: CGFloat { hex * 0.25 }
-
-    func center(_ i: Int) -> CGPoint {
-        let (q, r) = (CGFloat(cells[i][0]), CGFloat(cells[i][1]))
-        return CGPoint(x: size.width / 2 + sqrt(3) * hex * (q + r / 2),
-                       y: size.height / 2 + 1.5 * hex * r * Self.squash + hex * Self.headroom / 2)
+    subscript(i: Int) -> Double {
+        get { values.indices.contains(i) ? values[i] : 0 }
+        set {
+            if i >= values.count { values += Array(repeating: 0, count: i + 1 - values.count) }
+            values[i] = newValue
+        }
     }
 
-    /// Where the `height`th tile of a cell's stack goes (0 at the bottom).
-    func spot(_ cell: Int, _ height: Int) -> CGPoint {
-        let c = center(cell)
-        return CGPoint(x: c.x, y: c.y - thickness * CGFloat(height))
+    static var zero: HexLevels { HexLevels() }
+    static func + (a: HexLevels, b: HexLevels) -> HexLevels { a.with(b, +) }
+    static func - (a: HexLevels, b: HexLevels) -> HexLevels { a.with(b, -) }
+    static func == (a: HexLevels, b: HexLevels) -> Bool {
+        (0..<max(a.values.count, b.values.count)).allSatisfy { a[$0] == b[$0] }
+    }
+
+    mutating func scale(by k: Double) { values = values.map { $0 * k } }
+    var magnitudeSquared: Double { values.reduce(0) { $0 + $1 * $1 } }
+
+    private func with(_ other: HexLevels, _ op: (Double, Double) -> Double) -> HexLevels {
+        var out = HexLevels()
+        out.values = (0..<max(values.count, other.values.count)).map { op(self[$0], other[$0]) }
+        return out
+    }
+}
+
+/// The cells and the stacks on them, farthest first.
+private struct HexBoard: View, Animatable {
+    let layout: HexLayout
+    let stacks: [[Int]]
+    /// How far up each stack's top run is, picked up.
+    var lifts: HexLevels
+    /// How lit the empty cells are, when there's a stack to put down.
+    var targets: Double
+    var shakes: HexLevels
+
+    var animatableData: AnimatablePair<HexLevels, AnimatablePair<Double, HexLevels>> {
+        get { AnimatablePair(lifts, AnimatablePair(targets, shakes)) }
+        set { (lifts, targets, shakes) = (newValue.first, newValue.second.first, newValue.second.second) }
+    }
+
+    var body: some View {
+        // Tall stacks reach out of the board's frame.
+        let margin = layout.hex * 5
+        Canvas { gc, _ in
+            var gc = gc
+            gc.translateBy(x: margin, y: margin)
+            for i in layout.cells.indices { drawCell(gc, i) }
+            for i in layout.order where !stacks[i].isEmpty { drawStack(gc, i) }
+        }
+        .padding(-margin)
+    }
+
+    private func center(_ cell: Int) -> CGPoint {
+        let c = layout.center(cell)
+        return CGPoint(x: c.x + 6 * sin(shakes[cell] * .pi * 4), y: c.y)
+    }
+
+    private func drawCell(_ gc: GraphicsContext, _ i: Int) {
+        let on = stacks[i].isEmpty ? min(max(0, targets), 1) : 0
+        let cell = Path(polygon: layout.outline.points(at: center(i), radius: layout.hex * 0.95))
+        gc.fill(cell, with: .color(NightSky.glass.opacity(0.55)))
+        if on > 0 { gc.fill(cell, with: .color(NightSky.starlight.opacity(0.16 * on))) }
+        gc.stroke(cell, with: .color(NightSky.starlight.opacity(0.16 + 0.39 * on)), lineWidth: 1 + 0.5 * on)
+    }
+
+    /// A cell's tiles, bottom first; if it's picked up, its top run lifted
+    /// and glowing.
+    private func drawStack(_ gc: GraphicsContext, _ i: Int) {
+        let tiles = stacks[i], lift = CGFloat(lifts[i]), c = center(i)
+        let run = abs(lift) > 0.001 ? tiles.reversed().prefix { $0 == tiles.last }.count : 0
+        gc.fill(Path(polygon: layout.outline.points(at: CGPoint(x: c.x, y: c.y + 2), radius: layout.hex * 0.94)), with: .color(.black.opacity(0.35)))
+        for k in tiles.indices {
+            let lifted = k >= tiles.count - run
+            let at = CGPoint(x: c.x, y: c.y - layout.thickness * CGFloat(k + 1) - (lifted ? layout.hex * 0.45 * layout.upright * lift : 0))
+            if lifted && k == tiles.count - run {
+                let gem = Gem.of(tiles[k]).color, r = layout.tile * 1.5, shine = Double(min(max(0, lift), 1))
+                gc.fill(Path(ellipseIn: CGRect(x: at.x - r, y: at.y - r, width: 2 * r, height: 2 * r)),
+                        with: .radialGradient(Gradient(stops: [.init(color: gem.opacity(0.9 * shine), location: 0),
+                                                               .init(color: gem.opacity(0.6 * shine), location: 0.55),
+                                                               .init(color: gem.opacity(0), location: 1)]),
+                                              center: at, startRadius: 0, endRadius: r))
+            }
+            gc.hexTile(tiles[k], at: at, radius: layout.tile, thickness: layout.thickness, symbol: k == tiles.count - 1, outline: layout.outline)
+        }
     }
 }
 
 /// A tile in the air: hopping from stack to stack, or flying off to the sky.
 struct Flyer: Identifiable {
-    enum Kind { case hop, sky }
+    /// A place in a stack, `up` tiles from the bottom.
+    struct Spot {
+        let cell: Int
+        let up: Int
+    }
+    enum Goal {
+        case stack(Spot)
+        /// The sky, `sway` cells across from where it was.
+        case sky(sway: Double)
+    }
     let id = UUID()
     let colour: Int
-    let from: CGPoint
-    let to: CGPoint
+    let from: Spot
+    let to: Goal
     let delay: Double
     let duration: Double
-    let kind: Kind
+
+    var toSky: Bool {
+        if case .sky = to { true } else { false }
+    }
 }
 
 /// A pile that flew away.
@@ -440,18 +530,28 @@ struct Pop: Equatable {
 
 private struct FlyingTile: View {
     let flyer: Flyer
-    let radius: CGFloat
-    let thickness: CGFloat
+    let layout: HexLayout
+    /// How far up the sky is.
+    let sky: CGFloat
     @State private var t: CGFloat = 0
 
     var body: some View {
-        HexTile(colour: flyer.colour, radius: radius, thickness: thickness)
-            .modifier(Flight(t: t, flyer: flyer, arc: radius * 1.6))
+        HexTile(colour: flyer.colour, radius: layout.tile, thickness: layout.thickness, outline: layout.outline)
+            .modifier(Flight(t: t, flyer: flyer, from: from, to: to, arc: layout.tile * 1.6 * layout.upright))
             .allowsHitTesting(false)
             .onAppear {
-                let curve: Animation = flyer.kind == .hop ? .easeInOut(duration: flyer.duration) : .easeIn(duration: flyer.duration)
+                let curve: Animation = flyer.toSky ? .easeIn(duration: flyer.duration) : .easeInOut(duration: flyer.duration)
                 withAnimation(curve.delay(flyer.delay)) { t = 1 }
             }
+    }
+
+    private var from: CGPoint { layout.spot(flyer.from.cell, flyer.from.up) }
+
+    private var to: CGPoint {
+        switch flyer.to {
+        case let .stack(spot): layout.spot(spot.cell, spot.up)
+        case let .sky(sway): CGPoint(x: from.x + sway * layout.hex, y: sky)
+        }
     }
 }
 
@@ -460,6 +560,8 @@ private struct FlyingTile: View {
 private struct Flight: ViewModifier, Animatable {
     var t: CGFloat
     let flyer: Flyer
+    let from: CGPoint
+    let to: CGPoint
     let arc: CGFloat
 
     var animatableData: CGFloat {
@@ -468,19 +570,18 @@ private struct Flight: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
-        let (dx, dy) = (flyer.to.x - flyer.from.x, flyer.to.y - flyer.from.y)
-        switch flyer.kind {
-        case .hop:
+        let (dx, dy) = (to.x - from.x, to.y - from.y)
+        if !flyer.toSky {
             content
                 .rotation3DEffect(.degrees(180 * t), axis: (x: -dy, y: dx, z: 0), perspective: 0.5)
-                .position(x: flyer.from.x + dx * t, y: flyer.from.y + dy * t - sin(.pi * t) * arc)
-        case .sky:
+                .position(x: from.x + dx * t, y: from.y + dy * t - sin(.pi * t) * arc)
+        } else {
             content
                 .shadow(color: Gem.of(flyer.colour).color.opacity(Double(t)), radius: 10 * t)
                 .rotationEffect(.degrees(Double(t) * (dx >= 0 ? 160 : -160)))
                 .scaleEffect(1 - 0.6 * t)
                 .opacity(Double(1 - t * t))
-                .position(x: flyer.from.x + dx * t, y: flyer.from.y + dy * t)
+                .position(x: from.x + dx * t, y: from.y + dy * t)
         }
     }
 }
@@ -517,18 +618,6 @@ private struct PopView: View {
             withAnimation(.easeOut(duration: 0.7)) { burst = true }
             risen = true
         }
-    }
-}
-
-private struct Shake: GeometryEffect {
-    var amount: CGFloat
-    var animatableData: CGFloat {
-        get { amount }
-        set { amount = newValue }
-    }
-
-    func effectValue(size: CGSize) -> ProjectionTransform {
-        ProjectionTransform(CGAffineTransform(translationX: 6 * sin(amount * .pi * 4), y: 0))
     }
 }
 

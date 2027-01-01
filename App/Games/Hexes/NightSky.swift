@@ -58,79 +58,78 @@ struct Hexagon: Shape {
     }
 }
 
-/// The right-hand of the two edges that show below a tile's face, which is
-/// `Hexagon`'s in the same frame.
-private struct HexSide: Shape {
-    let thickness: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        Path { p in
-            p.move(to: CGPoint(x: rect.maxX, y: rect.maxY - rect.height / 4))
-            p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
-            p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY + thickness))
-            p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - rect.height / 4 + thickness))
-            p.closeSubpath()
-        }
-    }
-}
-
-/// The front of a tile's face, where the light catches it.
-private struct HexRim: Shape {
-    func path(in rect: CGRect) -> Path {
-        Path { p in
-            p.move(to: CGPoint(x: rect.minX, y: rect.minY + rect.height / 4))
-            p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - rect.height / 4))
-            p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
-            p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - rect.height / 4))
-            p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + rect.height / 4))
-        }
-    }
-}
-
-/// One tile, seen from above and a little in front: a faceted gem face, and
-/// its edge below. `radius` is centre to corner; `thickness` how much edge
-/// shows. The edge is all that shows of a tile with others on it, so it's
-/// nearly as bright as the face, with a dark line round it to part it from the
-/// next. The top tile of a stack shows its gem's symbol.
+/// One tile on its own, seen from above and a little in front unless
+/// `outline` says otherwise. `radius` is centre to corner; `thickness` how much
+/// edge shows. The middle of its face is the middle of its frame.
 struct HexTile: View {
     let colour: Int
     let radius: CGFloat
     let thickness: CGFloat
     var symbol = false
+    var outline = HexOutline.home
 
     var body: some View {
-        let gem = Gem.of(colour)
-        let size = CGSize(width: radius * sqrt(3), height: radius * 2 * 0.82)
-        ZStack {
-            edge(gem.color, size)
-            Hexagon()
-                .fill(LinearGradient(colors: [gem.color.mix(with: .white, by: 0.35), gem.color, gem.color.mix(with: .black, by: 0.2)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay {
-                    Hexagon()
-                        .stroke(.white.opacity(0.45), lineWidth: max(0.75, radius * 0.05))
-                        .padding(radius * 0.18)
-                }
-                .overlay(HexRim().stroke(gem.color.mix(with: .white, by: 0.55), style: StrokeStyle(lineWidth: max(0.75, radius * 0.045), lineJoin: .round)))
-                .frame(width: size.width, height: size.height)
-            if symbol {
-                Image(systemName: gem.symbol)
-                    .font(.system(size: radius * 0.62, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .shadow(color: .black.opacity(0.35), radius: 1, y: 1)
-            }
+        let width = radius * sqrt(3), height = radius * 2 * outline.depth + thickness
+        // Room for the edge, and for corners that stick out as it's turned.
+        let margin = radius * 0.3 + thickness
+        Canvas { gc, size in
+            gc.hexTile(colour, at: CGPoint(x: size.width / 2, y: size.height / 2), radius: radius, thickness: thickness, symbol: symbol, outline: outline)
         }
-        .frame(width: size.width, height: size.height + thickness)
+        .padding(-margin)
+        .frame(width: width, height: height)
     }
+}
 
-    private func edge(_ color: Color, _ size: CGSize) -> some View {
-        let line = StrokeStyle(lineWidth: max(1, radius * 0.055), lineJoin: .round)
-        return ZStack {
-            Hexagon().fill(color.mix(with: .black, by: 0.10)).offset(y: thickness)
-            HexSide(thickness: thickness).fill(color.mix(with: .black, by: 0.24))
-            Hexagon().stroke(color.mix(with: .black, by: 0.72), style: line).offset(y: thickness)
+extension GraphicsContext {
+    /// One tile, seen as `outline` is: a faceted gem face about `center`, and
+    /// its edge below. The edge is all that shows of a tile with others on it,
+    /// so it's nearly as bright as the face, with a dark line round it to part
+    /// it from the next. The top tile of a stack shows its gem's symbol.
+    func hexTile(_ colour: Int, at center: CGPoint, radius: CGFloat, thickness: CGFloat, symbol: Bool, outline: HexOutline) {
+        let gem = Gem.of(colour)
+        let color = gem.color
+        func down(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x, y: p.y + thickness) }
+
+        // The sides that show, darker the more they face right, away from the light.
+        for edge in outline.front {
+            let a = outline.corner(edge.corner, at: center, radius: radius)
+            let b = outline.corner(edge.corner + 1, at: center, radius: radius)
+            fill(Path(polygon: [a, b, down(b), down(a)]), with: .color(color.mix(with: .black, by: 0.17 + 0.14 * Double(edge.right))))
         }
-        .frame(width: size.width, height: size.height)
+        // A dark line round them, which the face covers the top of.
+        let rim = outline.rim(at: center, radius: radius)
+        var edge = Path()
+        edge.addLines(Array(rim.prefix(1)) + rim.map(down) + Array(rim.suffix(1)))
+        stroke(edge, with: .color(color.mix(with: .black, by: 0.72)), style: StrokeStyle(lineWidth: max(1, radius * 0.055), lineJoin: .round))
+
+        let corner = CGSize(width: radius * sqrt(3) / 2, height: radius * outline.depth)
+        fill(Path(polygon: outline.points(at: center, radius: radius)),
+             with: .linearGradient(Gradient(colors: [color.mix(with: .white, by: 0.35), color, color.mix(with: .black, by: 0.2)]),
+                                   startPoint: CGPoint(x: center.x - corner.width, y: center.y - corner.height),
+                                   endPoint: CGPoint(x: center.x + corner.width, y: center.y + corner.height)))
+        stroke(Path(polygon: outline.points(at: center, radius: radius * 0.79)), with: .color(.white.opacity(0.45)), lineWidth: max(0.75, radius * 0.05))
+        // The front of the face, where the light catches it.
+        var front = Path()
+        front.addLines(rim)
+        stroke(front, with: .color(color.mix(with: .white, by: 0.55)), style: StrokeStyle(lineWidth: max(0.75, radius * 0.045), lineJoin: .round))
+
+        guard symbol else { return }
+        // It lies on the face, but stays the right way up.
+        var face = self
+        face.translateBy(x: center.x, y: center.y)
+        face.scaleBy(x: 1, y: outline.depth / HexSpin.squash)
+        let image = Text(Image(systemName: gem.symbol)).font(.system(size: radius * 0.62, weight: .bold))
+        face.draw(image.foregroundStyle(Color.black.opacity(0.3)), at: CGPoint(x: 0, y: 1))
+        face.draw(image.foregroundStyle(Color.white.opacity(0.85)), at: .zero)
+    }
+}
+
+extension Path {
+    /// Straight from each point to the next, and back to the first.
+    init(polygon points: [CGPoint]) {
+        self.init()
+        addLines(points)
+        closeSubpath()
     }
 }
 

@@ -7,6 +7,7 @@ import au.com.sharpblue.futz.games.anagram.AnagramLayout
 import au.com.sharpblue.futz.games.anagram.GridLimits
 import au.com.sharpblue.futz.games.arrows.*
 import au.com.sharpblue.futz.games.bus.*
+import au.com.sharpblue.futz.games.hexes.*
 import au.com.sharpblue.futz.games.sudoku.GridFinder
 import au.com.sharpblue.futz.games.sudoku.PuzzleScanner
 import org.junit.Assert.*
@@ -94,6 +95,67 @@ class CubeGeometryTest {
         val (moved, dealt) = ArrowShape.parts(arrows[0], 2f, 0) to ArrowShape.parts(arrows[0], 0f, 0)
         assertEquals(2f, moved.body.flatten().minOf { it.x } - dealt.body.flatten().minOf { it.x }, 1e-4f)
         assertEquals(2f, moved.tip!![0].x - dealt.tip!![0].x, 1e-4f)
+    }
+}
+
+class HexLayoutTest {
+    private val cells = (-2..2).flatMap { r -> (-2..2).filter { q -> q + r in -2..2 }.map { listOf(it, r) } }
+    private val layout = HexLayout(cells, 2, 374f, 500f)
+    private val centre = cells.indexOf(listOf(0, 0))
+    private val views = (0..24).flatMap { yaw -> listOf(0f, 0.3f, 0.6f).map { HexSpin(yaw * 0.27f).dragged(Offset(0f, it - 0.3f)) } }
+
+    @Test fun `the board stays on the screen however it is turned`() {
+        for (spin in views) for (i in cells.indices) {
+            val at = layout.seen(spin).let { it.outline.corners.map { c -> it.center(i) + c * it.hex } }
+            for (corner in at) assertTrue("$spin $corner", corner.x in -4f..378f && corner.y in 0f..500f)
+        }
+    }
+
+    @Test fun `a bare cell is under its middle, whichever way it is turned`() {
+        for (spin in views) for (i in cells.indices) {
+            val view = layout.seen(spin)
+            assertEquals("$spin", i, view.cell(view.center(i), cells.map { 0 }))
+        }
+        assertNull(layout.cell(Offset(2f, 2f), cells.map { 0 }))
+    }
+
+    @Test fun `a tap finds the stack in front`() {
+        for (spin in views) {
+            val view = layout.seen(spin)
+            val heights = cells.map { 6 }
+            val front = view.order.last()
+            for (up in 0 until 6) assertEquals(front, view.cell(view.spot(front, up), heights))
+        }
+        // Low down, a tall stack hides the cell behind it; from above, it doesn't.
+        val behind = cells.indexOf(listOf(1, -2))
+        val heights = cells.indices.map { if (it == centre) 12 else 0 }
+        val low = layout.seen(HexSpin(tilt = HexSpin.LOWEST))
+        assertEquals(centre, low.cell(low.center(behind), heights))
+        val above = layout.seen(HexSpin(tilt = PI.toFloat() / 2))
+        assertEquals(behind, above.cell(above.center(behind), heights))
+    }
+
+    @Test fun `half a turn puts the back at the front`() {
+        val order = layout.order
+        assertEquals(-2, cells[order.first()][1])
+        assertEquals(2, cells[layout.seen(HexSpin(PI.toFloat())).order.first()][1])
+    }
+
+    @Test fun `it tilts no further than side on or straight above`() {
+        assertEquals(PI.toFloat() / 2, HexSpin().dragged(Offset(0f, 9f)).tilt, 1e-5f)
+        assertEquals(HexSpin.LOWEST, HexSpin().dragged(Offset(0f, -9f)).tilt, 1e-5f)
+    }
+
+    @Test fun `it goes back the short way`() {
+        val spun = HexSpin(yaw = 4 * PI.toFloat() + 0.5f, tilt = 1.4f)
+        assertEquals(0.5f, spun.nearest.yaw, 1e-4f)
+        assertFalse(spun.isHome)
+        assertTrue(spun.nearest.home(1f).isHome)
+    }
+
+    @Test fun `two or three sides of a tile show`() {
+        assertEquals(2, HexOutline.home.front.size)
+        for (spin in views) assertTrue(HexOutline(spin).front.size in 2..3)
     }
 }
 

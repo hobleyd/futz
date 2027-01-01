@@ -13,11 +13,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -75,8 +73,6 @@ fun hexagon(center: Offset, size: Size): Path = Path().apply {
     lineTo(center.x - hw, center.y - hh / 2)
     close()
 }
-
-val HexagonShape: Shape = GenericShape { size, _ -> addPath(hexagon(Offset(size.width / 2, size.height / 2), size)) }
 
 /**
  * The time, for moving a background along: embers, stars, bubbles. It's on all
