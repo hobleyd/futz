@@ -3,9 +3,13 @@ package au.com.sharpblue.futz.games.hexes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
@@ -14,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -180,7 +185,6 @@ fun HexesGameScreen(store: HexesStore, onBack: () -> Unit) {
     Feel(player.pop, Buzz.Success)
 
     NightScreen(game?.level?.name ?: "Hexes", onBack, buildList {
-        add(MenuItem("Turn board back", Sym.rotate, !spinner.spin.isHome) { spinner.home() })
         add(MenuItem("Restart", Sym.restart, game?.canUndo == true && settled) { restarting = true })
         if (!matched) {
             add(MenuItem("End game", Sym.chequered, store.inProgress != null) { ending = true })
@@ -190,7 +194,10 @@ fun HexesGameScreen(store: HexesStore, onBack: () -> Unit) {
         if (game == null) return@NightScreen Nothing("No board", Sym.hexagon)
         Column(Modifier.fillMaxSize().padding(bottom = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
             Scores(game)
-            Board(store, game, player, pending, spinner, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp))
+            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)) {
+                Board(store, game, player, pending, spinner, Modifier.fillMaxSize())
+                Recentre(spinner.turned, Modifier.align(Alignment.BottomEnd).padding(8.dp)) { spinner.home() }
+            }
             if (!game.over) {
                 Box(Modifier.heightIn(min = 56.dp).padding(horizontal = 16.dp).widthIn(max = 600.dp), Alignment.Center) { Notice(store, game, player.playing) { ending = true } }
                 Row(Modifier.padding(horizontal = 16.dp).widthIn(max = 600.dp), Arrangement.spacedBy(12.dp)) {
@@ -232,13 +239,30 @@ private fun Scores(game: HexesGame) = Column(Modifier.fillMaxWidth().padding(hor
     }
 }
 
+/** A small round button in the board's corner that turns it back to how it was dealt. */
+@Composable
+private fun Recentre(shown: Boolean, modifier: Modifier, onClick: () -> Unit) =
+    AnimatedVisibility(shown, modifier, enter = scaleIn(spring(0.6f, 500f), 0.6f) + fadeIn(), exit = scaleOut(tween(200), 0.6f) + fadeOut(tween(200))) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(NightSky.glass.a(0.7f), CircleShape)
+            .border(1.dp, NightSky.starlight.a(0.35f), CircleShape)
+            .clickable(role = Role.Button, onClickLabel = "Turn board back", onClick = onClick)
+            .semantics { contentDescription = "Turn board back" }, Alignment.Center) {
+            Ic(Sym.scope, 20, NightSky.starlight)
+        }
+    }
+
 /** How the board's turned: by a finger, coasting after a flick, or on its way back to how it was dealt. */
 private class Spinner(private val scope: CoroutineScope, private val still: Boolean) {
     var spin by mutableStateOf(HexSpin())
     private var moving: Job? = null
+    /** On its way back to how it was dealt. */
+    private var homing by mutableStateOf(false)
+
+    /** Turned away from how it was dealt, and not already on its way back: it gets a button that turns it back. */
+    val turned: Boolean get() = !homing && !spin.isHome
 
     /** Stops it. True if it was moving. */
-    fun catch(): Boolean = (moving?.isActive == true).also { moving?.cancel() }
+    fun catch(): Boolean = (moving?.isActive == true).also { moving?.cancel(); homing = false }
 
     /** Carries on round after a flick, `speed` in radians a second across the screen. */
     fun coast(speed: Float) {
@@ -254,7 +278,18 @@ private class Spinner(private val scope: CoroutineScope, private val still: Bool
         catch()
         val from = spin.nearest
         if (still) spin = HexSpin()
-        else moving = scope.launch { animate(0f, 1f, animationSpec = tween(450)) { t, _ -> spin = from.home(t) } }
+        else {
+            homing = true
+            lateinit var job: Job
+            job = scope.launch {
+                try {
+                    animate(0f, 1f, animationSpec = tween(450)) { t, _ -> spin = from.home(t) }
+                } finally {
+                    if (moving === job) homing = false
+                }
+            }
+            moving = job
+        }
     }
 }
 

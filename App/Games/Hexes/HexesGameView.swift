@@ -104,11 +104,6 @@ struct HexesGameView: View {
 
     private var menu: some View {
         Menu {
-            Button("Turn Board Back", systemImage: "rotate.3d") {
-                let spin = motion.spin(at: Date())
-                motion = reduceMotion ? .still(HexSpin()) : .home(from: spin, at: Date())
-            }
-            .disabled(motion.duration == 0 && motion.spin(at: Date()).isHome)
             Button("Restart", systemImage: "arrow.counterclockwise") { confirmRestart = true }
                 .disabled(store.game?.canUndo != true)
             if !inMatch {
@@ -122,6 +117,34 @@ struct HexesGameView: View {
         }
     }
 
+    /// Turned away from where it started (or coasting away), the board gets a
+    /// button that turns it back.
+    private var turned: Bool { !motion.spin(at: .distantFuture).isHome }
+
+    private func turnBack() {
+        motion = reduceMotion ? .still(HexSpin()) : .home(from: motion.spin(at: Date()), at: Date())
+    }
+
+    private var recentre: some View {
+        Button(action: turnBack) {
+            Image(systemName: "scope")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(NightSky.starlight)
+                .frame(width: 40, height: 40)
+                .background(NightSky.glass.opacity(0.7), in: Circle())
+                .overlay(Circle().stroke(NightSky.starlight.opacity(0.35), lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Turn Board Back")
+        .padding(8)
+        .opacity(turned ? 1 : 0)
+        .scaleEffect(turned ? 1 : 0.6)
+        .allowsHitTesting(turned)
+        .accessibilityHidden(!turned)
+        .animation(.spring(duration: 0.3), value: turned)
+    }
+
     // MARK: Layout
 
     private func content(_ game: HexesGame) -> some View {
@@ -132,6 +155,7 @@ struct HexesGameView: View {
                 GeometryReader { geo in
                     board(game, layout: HexLayout(cells: game.cells, radius: game.level.radius, size: geo.size))
                 }
+                .overlay(alignment: .bottomTrailing) { recentre }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { boardFrame = $0 }
                 .padding(.horizontal, 8)
                 if !game.over {
